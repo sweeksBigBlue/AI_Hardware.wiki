@@ -10,7 +10,7 @@ dynamic computing. I chose this because I found that this was an interesting top
 reinforce for me further the learning of the previous 2 challenges for this week. Below is attached the transcript with citations as provided by
 ChatGPT. I did not edit this or ask for editing in anyway, as I want to see how it does this in one pass and what my expectations can be for future
 work.
-
+[Physical System Transcript](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/doc/transcripts/physical_systems_computation.md)
 
 ## Challenge 4
 
