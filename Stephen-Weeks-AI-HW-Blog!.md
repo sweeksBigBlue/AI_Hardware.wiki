@@ -15,6 +15,13 @@ work.
 
 As we can see, it is very poorly formatted for GitHub for a Markdown file. Trying to see if it can make one specifically for GitHub.
 
+I had it generate further changes, one formatted for GitHub and one formatted as a PDF, both with the same professional paper standards I wanted.
+Here below are those changes
+
+[Physical System GitHub Markdwon](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/doc/transcripts/physical_systems_computation_github.md)
+
+[Physical System PDF transcript](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/doc/transcripts/physical_systems_computation.pdf)
+
 ## Challenge 4
 
 For these challenges I am using the free version of ChatGPT. Most students and hobbyist don't have the money/time to invest into a full LLM. I am curious on how well this performs.
