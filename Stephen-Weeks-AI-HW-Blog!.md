@@ -2,6 +2,16 @@ Welcome to the AI_Hardware wiki!
 
 # Week 1 Challenge/Hackathon
 
+## Challenge 3
+
+I used an LLM to generate not only physical systems that could solve differential equations (it gave all the usual suspects: mass-sprint, RLC, 
+Soap, Quantum Entanglement, etc), but also to give my scientific papers that are well sourced that discuss these applications and their use in
+dynamic computing. I chose this because I found that this was an interesting topic in challenges 1 and 2 of this week. I also felt it could help
+reinforce for me further the learning of the previous 2 challenges for this week. Below is attached the transcript with citations as provided by
+ChatGPT. I did not edit this or ask for editing in anyway, as I want to see how it does this in one pass and what my expectations can be for future
+work.
+
+
 ## Challenge 4
 
 For these challenges I am using the free version of ChatGPT. Most students and hobbyist don't have the money/time to invest into a full LLM. I am curious on how well this performs.
