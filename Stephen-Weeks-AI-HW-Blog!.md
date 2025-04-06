@@ -2,6 +2,26 @@ Welcome to the AI_Hardware wiki!
 
 # Week 1 Challenge/Hackathon
 
+## Challenge 1
+
+For the first challenge 1 I read through the IRDS paper. Specifically I went closely through sections 3 and 4. My interest was mostly with 
+the extension of CMOS and the dynamic systems for non-traditional compute. My largest interest was with Carbon Nanotubes technology,
+MEMS transistors, analog computing, and quantum computing. These have always interested me as an engineer and it was fun to see what papers
+have been worked on and what the current findings are. The papers did a good job of surmising why these technologies are currently interesting
+and where the pain points for these technologies are. It was fun to read where the technology is going and what work is being done, though I need
+to finish with section 5 for my own personal interest.
+
+## Challenge 2
+
+Compared to challenge 1 and 3, this was not as an interesting paper to me personally. It was a good essay on where dynamic computing and computing
+systems for non-traditional compute were in 2010. Some of these have fallen off from challenge 1 and some have had some great gains. There was
+good discussion on the research and findings in its survey, but it felt very shallow in its discussion of chaotic analysis for new forms of
+computing. I wish information theory had been discussed more, including encoding theory and how it would relate to new computing paradigms and what
+those papers were seeing. I'm curious about putting this paper in ResearchRabbit and see what analysis it returns on other papers that expanded on this.
+I would have liked more of a rigorous mathematical treatment of the material, equations and formulations were discussed but never expanded in any
+useful manner for those of us who are not enlightened in this field of study. It seems promising academically, but the overall analysis seems
+fairly weak for what I had expected after challenge 1.
+
 ## Challenge 3
 
 I used an LLM to generate not only physical systems that could solve differential equations (it gave all the usual suspects: mass-sprint, RLC, 
