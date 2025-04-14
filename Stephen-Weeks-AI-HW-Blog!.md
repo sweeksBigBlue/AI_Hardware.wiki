@@ -192,7 +192,8 @@ of a perceptron with a sigmoid activation function.
 
 ![Perceptron with sigmoid](https://github.com/user-attachments/assets/84274654-6c3e-4b45-a317-b115eedc7693)
 
-`import numpy as np
+```
+import numpy as np
 
 def sigmoid(x):
     return 1 / (1 + np.exp(-x))
@@ -208,7 +209,7 @@ bias = 0.1
 
 output = perceptron_with_sigmoid(inputs, weights, bias)
 print(f"Output: {output:.4f}")
-`
+```
 
 # Final Project
 
