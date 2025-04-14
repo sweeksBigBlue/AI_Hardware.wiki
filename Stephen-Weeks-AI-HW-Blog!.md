@@ -167,12 +167,16 @@ endmodule
 
 ## Challenge 6
 First thing I did this weeks challenges was to reinforce my understanding of what a perceptron was. So my first question was:
+
 "What is a perceptron?"
+
 ChatGPT gave me a fairly simple breakdown of what a perceptron was and how it worked:
 ![What is a Perceptron?](https://github.com/user-attachments/assets/62aed565-4a62-4028-be6d-b9d126507172)
 
 I followed this up by asking what a Sigmoid activation function was.
+
 "What is a sigmoid activation function?"
+
 The most useful responses to this for me was the examples and mental images ChatGPT returned. It did give the generalized formula and
 what that meant for a perceptron, but the example gave me a mathematical framework along with the mental model for how to grasp what
 we talked about in class. This helps as I am a visual learner.
@@ -180,10 +184,12 @@ we talked about in class. This helps as I am a visual learner.
 ![Mental model of a sigmoid](https://github.com/user-attachments/assets/89a482ce-9a57-4035-893b-c1c9a90aa473)
 
 I then prompted ChatGPT to explain to me how a perceptron with a sigmoid activation function works:
+
 "What would a sigmoid activation function with a perceptron look like?"
 
 This gave me a really good mathematical explanation of how these two work together along with a python script
 of a perceptron with a sigmoid activation function.
+
 ![Perceptron with sigmoid](https://github.com/user-attachments/assets/84274654-6c3e-4b45-a317-b115eedc7693)
 
 `import numpy as np
