@@ -1173,9 +1173,9 @@ its solution space. I did prompt it to give a more exact visualization of the pe
 
 This concludes the working blog and space for challenge 6! Onto Challenge 7 for this weeks work.
 
-## Week 7
+## Challenge 7
 
-## Week 8
+## Challenge 8
 
 
 # Final Project
