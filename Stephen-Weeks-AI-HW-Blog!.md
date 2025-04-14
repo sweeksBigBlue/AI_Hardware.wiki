@@ -967,8 +967,215 @@ Here are the reasoning and solutions that ChatGPT gave me.
 ![Ch6_Reason2](https://github.com/user-attachments/assets/c80ab4b3-0f10-4c0c-8c9a-02e1b1ec2d1b)
 ![Ch6_Reason3](https://github.com/user-attachments/assets/6910c60b-cf2e-4da6-abb3-11474ee4a31a)
 
+So lets do this!
 
+"please re-write the code to handle n >= 6 robustly"
 
+It gave me this C code that I used
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <math.h>
+#include <time.h>
+
+// Sigmoid and its derivative
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+double sigmoid_derivative(double x) {
+    double s = sigmoid(x);
+    return s * (1 - s);
+}
+
+// NAND target function
+int nand_target(int *inputs, int size) {
+    int and_result = 1;
+    for (int i = 0; i < size; i++) {
+        and_result &= inputs[i];
+    }
+    return !and_result;
+}
+
+// Generate binary input combinations
+void generate_inputs(int **data, int n_inputs, int n_samples) {
+    for (int i = 0; i < n_samples; i++) {
+        for (int j = 0; j < n_inputs; j++) {
+            data[i][j] = (i >> (n_inputs - j - 1)) & 1;
+        }
+    }
+}
+
+// Forward pass
+double forward(int *inputs, double *weights, double bias, int size) {
+    double z = 0.0;
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+// Training function
+void train(double *weights, double *bias, int n_inputs, double lr, int epochs) {
+    int n_samples = 1 << n_inputs;
+
+    int **train_data = malloc(n_samples * sizeof(int *));
+    for (int i = 0; i < n_samples; i++) {
+        train_data[i] = malloc(n_inputs * sizeof(int));
+    }
+
+    generate_inputs(train_data, n_inputs, n_samples);
+
+    for (int e = 0; e < epochs; e++) {
+        for (int i = 0; i < n_samples; i++) {
+            int *x = train_data[i];
+            int y = nand_target(x, n_inputs);
+
+            double z = 0.0;
+            for (int j = 0; j < n_inputs; j++) {
+                z += weights[j] * x[j];
+            }
+            z += *bias;
+
+            double output = sigmoid(z);
+            double error = y - output;
+            double delta = error * sigmoid_derivative(z);
+
+            for (int j = 0; j < n_inputs; j++) {
+                weights[j] += lr * delta * x[j];
+            }
+            *bias += lr * delta;
+        }
+    }
+
+    for (int i = 0; i < n_samples; i++) free(train_data[i]);
+    free(train_data);
+}
+
+// Help menu
+void print_help(const char *prog_name) {
+    printf("Usage: %s -n num_inputs\n", prog_name);
+    printf("\nOptions:\n");
+    printf("  -n  Number of binary inputs (e.g. -n 6)\n");
+    printf("  -h  Show this help message\n\n");
+    printf("Example:\n");
+    printf("  %s -n 6\n", prog_name);
+}
+
+int main(int argc, char *argv[]) {
+    int n_inputs = 0;
+    int opt;
+
+    while ((opt = getopt(argc, argv, "n:h")) != -1) {
+        switch (opt) {
+            case 'n':
+                n_inputs = atoi(optarg);
+                break;
+            case 'h':
+                print_help(argv[0]);
+                return 0;
+            default:
+                print_help(argv[0]);
+                return 1;
+        }
+    }
+
+    if (n_inputs <= 0) {
+        fprintf(stderr, "Error: You must specify -n with a positive number of inputs.\n\n");
+        print_help(argv[0]);
+        return 1;
+    }
+
+    int n_samples = 1 << n_inputs;
+    double *weights = malloc(n_inputs * sizeof(double));
+    double bias = n_inputs * 1.0; // Start with a bias large enough to oppose input sum
+    double lr = (n_inputs >= 6) ? 0.5 : 0.1;
+    int epochs = (n_inputs >= 6) ? 50000 : 10000;
+
+    // Initialize weights with small negative values
+    for (int i = 0; i < n_inputs; i++) {
+        weights[i] = -0.5;
+    }
+
+    train(weights, &bias, n_inputs, lr, epochs);
+
+    printf("Trained weights and bias:\n");
+    for (int i = 0; i < n_inputs; i++) {
+        printf("w[%d] = %.4f\n", i, weights[i]);
+    }
+    printf("bias = %.4f\n\n", bias);
+
+    printf("Testing NAND gate with %d inputs:\n", n_inputs);
+    for (int i = 0; i < n_samples; i++) {
+        int inputs[n_inputs];
+        for (int j = 0; j < n_inputs; j++) {
+            inputs[j] = (i >> (n_inputs - j - 1)) & 1;
+        }
+
+        double out = forward(inputs, weights, bias, n_inputs);
+        int predicted = out >= 0.5 ? 1 : 0;
+
+        printf("Input: ");
+        for (int j = 0; j < n_inputs; j++) {
+            printf("%d ", inputs[j]);
+        }
+        printf("-> Output: %.4f (rounded: %d)\n", out, predicted);
+    }
+
+    free(weights);
+    return 0;
+}
+```
+
+This gave me expected results up to 16 inputs! I did not try anything larger than this because 16 inputs training took an hour and I doubt
+with my single core i7 will be able to do sufficient compile time to handle this training.
+
+We did NAND! Lets do a simple 2-input XOR gate now too!
+
+"Okay, lets now use the perceptron learning rule to write a training algorithm for a 2-input XOR gate"
+
+Uh-oh! Here is the XOR problem that was discussed in class!
+
+![Single Layer Perceptron XOR Issue](https://github.com/user-attachments/assets/5c6630a4-9687-4992-954f-d77fda1878a1)
+
+As we see in this simple explanation, we cannot use a single layer for a perceptron to train for XOR as it can only draw one linear solution
+space, and there is no way to separate the needed solution space with a single line. It even suggests I use an MLP (multi layer perceptron) network
+to solve this problem! So of course I prompt it to do so, but that is for challenge 8!
+
+Before we finish Challenge 6, let us see if it can give us a bit more of an explanation of why the XOR problem is a problem for a single layer
+perceptron network.
+
+"Returning before, why can't we solve the XOR problem with one layer of perceptron's? Please explain in detail with graphs and math."
+
+Again, I learn best either through visuals or mathematical language. So I asked ChatGPT to give these for me! It first gave me a plain text simple
+rendering of the solution space. This visualization, while primitive, helps show that there is no way one line can have the acceptance rate on one
+side and the rejection rates on the other.
+
+```plaintext
+      x₂
+       ↑
+   1.0 ┤  ❌      ✅
+       │
+   0.5 ┤
+       │
+   0.0 ┤  ❌      ✅
+       └────────────→ x₁
+           0.0     1.0
+```
+
+ChatGPT failed on giving me a sufficient mathematical representation, merely just re-iterating the perceptron equation and how it worked to create
+its solution space. I did prompt it to give a more exact visualization of the perceptron and it gave me this.
+
+![XOR SLP visualization](https://github.com/user-attachments/assets/693c5a88-19a3-4306-97cf-d02e41f7c251)
+
+This concludes the working blog and space for challenge 6! Onto Challenge 7 for this weeks work.
+
+## Week 7
+
+## Week 8
 
 
 # Final Project
