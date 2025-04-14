@@ -192,7 +192,7 @@ of a perceptron with a sigmoid activation function.
 
 ![Perceptron with sigmoid](https://github.com/user-attachments/assets/84274654-6c3e-4b45-a317-b115eedc7693)
 
-```
+```Python
 import numpy as np
 
 def sigmoid(x):
