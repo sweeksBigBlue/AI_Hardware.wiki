@@ -210,7 +210,6 @@ output = perceptron_with_sigmoid(inputs, weights, bias)
 print(f"Output: {output:.4f}")
 `
 
-
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
