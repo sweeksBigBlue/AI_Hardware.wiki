@@ -211,6 +211,314 @@ output = perceptron_with_sigmoid(inputs, weights, bias)
 print(f"Output: {output:.4f}")
 ```
 
+With this explanation I felt comfortable to start the challenge for #6 as I felt I now had all the information I needed to do a training.
+I did have ChatGPT do one more graphical visualization for me before moving on, but that can easily be prompted.
+
+![Perceptron with sigmoid visualization](https://github.com/user-attachments/assets/cd76c588-2b9c-44a8-be1d-7fb06a7746d9)
+
+I then asked ChatGPT to implement a perceptron with a sigmoid activation function for me in C.
+
+"Can you implement a simple perceptron with two inputs and sigmoid activation function in C?"
+
+It gave me the following C code as a result.
+
+```C
+#include <stdio.h>
+#include <math.h>
+
+// Sigmoid activation function
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+// Perceptron with sigmoid activation
+double perceptron(double inputs[], double weights[], double bias, int size) {
+    double z = 0.0;
+
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+
+    return sigmoid(z);
+}
+
+int main() {
+    // Example inputs
+    double inputs[2] = {0.6, 0.9};
+    double weights[2] = {1.0, -1.5};
+    double bias = 0.2;
+
+    double output = perceptron(inputs, weights, bias, 2);
+    printf("Perceptron output: %.4f\n", output);
+
+    return 0;
+}
+```
+
+I however wanted more capability to tune the perceptron via the command line.
+
+"have the weights, inputs, and bias passed in via the command line. Use getopts() please"
+
+This generated the following code.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <math.h>
+
+// Sigmoid activation function
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+// Perceptron computation
+double perceptron(double inputs[], double weights[], double bias, int size) {
+    double z = 0.0;
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+int main(int argc, char *argv[]) {
+    double inputs[2] = {0.0, 0.0};
+    double weights[2] = {0.0, 0.0};
+    double bias = 0.0;
+
+    int opt;
+    while ((opt = getopt(argc, argv, "i:w:b:")) != -1) {
+        switch (opt) {
+            case 'i': {
+                if (sscanf(optarg, "%lf,%lf", &inputs[0], &inputs[1]) != 2) {
+                    fprintf(stderr, "Invalid input format. Use -i val1,val2\n");
+                    return 1;
+                }
+                break;
+            }
+            case 'w': {
+                if (sscanf(optarg, "%lf,%lf", &weights[0], &weights[1]) != 2) {
+                    fprintf(stderr, "Invalid weight format. Use -w val1,val2\n");
+                    return 1;
+                }
+                break;
+            }
+            case 'b': {
+                bias = atof(optarg);
+                break;
+            }
+            default:
+                fprintf(stderr, "Usage: %s -i val1,val2 -w val1,val2 -b bias\n", argv[0]);
+                return 1;
+        }
+    }
+
+    double output = perceptron(inputs, weights, bias, 2);
+    printf("Perceptron output: %.4f\n", output);
+
+    return 0;
+}
+```
+
+ChatGPT did provide some helpful tips on how to run his code.
+
+![Perceptron CLI Usage](https://github.com/user-attachments/assets/054c08e5-3580-4bf1-bebd-4f863407c6d6)
+
+I felt this would not be useful for a new user however, we should have some sort of prompt be able to give the user feedback on how to use
+the new CLI tools we added to the code.
+
+"and a help function explaining how to pass in variables inside getopts() please"
+
+This gave the following code:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <math.h>
+
+void print_help(const char *prog_name) {
+    printf("Usage: %s -i val1,val2 -w val1,val2 -b bias\n", prog_name);
+    printf("\nOptions:\n");
+    printf("  -i  Two comma-separated input values (e.g. -i 0.6,0.9)\n");
+    printf("  -w  Two comma-separated weight values (e.g. -w 1.0,-1.5)\n");
+    printf("  -b  A single bias value (e.g. -b 0.2)\n");
+    printf("  -h  Show this help message\n\n");
+    printf("Example:\n");
+    printf("  %s -i 0.6,0.9 -w 1.0,-1.5 -b 0.2\n", prog_name);
+}
+
+// Sigmoid activation function
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+// Perceptron computation
+double perceptron(double inputs[], double weights[], double bias, int size) {
+    double z = 0.0;
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+int main(int argc, char *argv[]) {
+    double inputs[2] = {0.0, 0.0};
+    double weights[2] = {0.0, 0.0};
+    double bias = 0.0;
+    int got_input = 0, got_weights = 0, got_bias = 0;
+
+    int opt;
+    while ((opt = getopt(argc, argv, "i:w:b:h")) != -1) {
+        switch (opt) {
+            case 'i':
+                if (sscanf(optarg, "%lf,%lf", &inputs[0], &inputs[1]) != 2) {
+                    fprintf(stderr, "Invalid input format. Use -i val1,val2\n");
+                    return 1;
+                }
+                got_input = 1;
+                break;
+            case 'w':
+                if (sscanf(optarg, "%lf,%lf", &weights[0], &weights[1]) != 2) {
+                    fprintf(stderr, "Invalid weight format. Use -w val1,val2\n");
+                    return 1;
+                }
+                got_weights = 1;
+                break;
+            case 'b':
+                bias = atof(optarg);
+                got_bias = 1;
+                break;
+            case 'h':
+                print_help(argv[0]);
+                return 0;
+            default:
+                print_help(argv[0]);
+                return 1;
+        }
+    }
+
+    if (!got_input || !got_weights || !got_bias) {
+        fprintf(stderr, "Error: All options -i, -w, and -b are required.\n\n");
+        print_help(argv[0]);
+        return 1;
+    }
+
+    double output = perceptron(inputs, weights, bias, 2);
+    printf("Perceptron output: %.4f\n", output);
+
+    return 0;
+}
+```
+
+Along with this helpful prompt on how to use the new command.
+
+![Perceptron CLI Help Function](https://github.com/user-attachments/assets/3282cadf-7cad-4f7c-8647-9851b20fc335)
+
+This was good but I wanted the code to be more professionally clean prompting the following task for ChatGPT.
+
+"please move the opt parsing into its own function"
+
+Which gave me the final code output for my two input perceptron with a sigmoid activation function.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <math.h>
+
+void print_help(const char *prog_name) {
+    printf("Usage: %s -i val1,val2 -w val1,val2 -b bias\n", prog_name);
+    printf("\nOptions:\n");
+    printf("  -i  Two comma-separated input values (e.g. -i 0.6,0.9)\n");
+    printf("  -w  Two comma-separated weight values (e.g. -w 1.0,-1.5)\n");
+    printf("  -b  A single bias value (e.g. -b 0.2)\n");
+    printf("  -h  Show this help message\n\n");
+    printf("Example:\n");
+    printf("  %s -i 0.6,0.9 -w 1.0,-1.5 -b 0.2\n", prog_name);
+}
+
+// Sigmoid activation function
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+// Perceptron computation
+double perceptron(double inputs[], double weights[], double bias, int size) {
+    double z = 0.0;
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+// Argument parser
+int parse_arguments(int argc, char *argv[], double inputs[], double weights[], double *bias) {
+    int got_input = 0, got_weights = 0, got_bias = 0;
+    int opt;
+
+    while ((opt = getopt(argc, argv, "i:w:b:h")) != -1) {
+        switch (opt) {
+            case 'i':
+                if (sscanf(optarg, "%lf,%lf", &inputs[0], &inputs[1]) != 2) {
+                    fprintf(stderr, "Invalid input format. Use -i val1,val2\n");
+                    return 1;
+                }
+                got_input = 1;
+                break;
+            case 'w':
+                if (sscanf(optarg, "%lf,%lf", &weights[0], &weights[1]) != 2) {
+                    fprintf(stderr, "Invalid weight format. Use -w val1,val2\n");
+                    return 1;
+                }
+                got_weights = 1;
+                break;
+            case 'b':
+                *bias = atof(optarg);
+                got_bias = 1;
+                break;
+            case 'h':
+                print_help(argv[0]);
+                exit(0);
+            default:
+                print_help(argv[0]);
+                return 1;
+        }
+    }
+
+    if (!got_input || !got_weights || !got_bias) {
+        fprintf(stderr, "Error: All options -i, -w, and -b are required.\n\n");
+        print_help(argv[0]);
+        return 1;
+    }
+
+    return 0;
+}
+
+int main(int argc, char *argv[]) {
+    double inputs[2] = {0.0, 0.0};
+    double weights[2] = {0.0, 0.0};
+    double bias = 0.0;
+
+    if (parse_arguments(argc, argv, inputs, weights, &bias) != 0) {
+        return 1;
+    }
+
+    double output = perceptron(inputs, weights, bias, 2);
+    printf("Perceptron output: %.4f\n", output);
+
+    return 0;
+}
+```
+
+This is the final usage of the perceptron that was in my code that can be found in the code/ch6 folder. All files will be included at the
+end of this weeks challenges.
+
+
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
