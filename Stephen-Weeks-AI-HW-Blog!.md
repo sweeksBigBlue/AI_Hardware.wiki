@@ -518,6 +518,277 @@ int main(int argc, char *argv[]) {
 This is the final usage of the perceptron that was in my code that can be found in the code/ch6 folder. All files will be included at the
 end of this weeks challenges.
 
+I next needed to understand the training we were supposed to be creating for the NAND and XOR gates for the problems presented to us in this
+challenge.
+
+"What is the perceptron learning rule?"
+
+ChatGPT gave some good examples and explanations, but what made the most sense to me was the example and mathematical solution for how weights
+and the bias are updated. I tend to do better with formulas, graphs, and examples as a learner. So these are what I honed in on even though
+the textual explanations were acceptable.
+
+![Weight and Bias Update](https://github.com/user-attachments/assets/e0153e35-2d00-4879-8794-a9b33ae12896)
+
+![Example](https://github.com/user-attachments/assets/43bba6f0-a3d9-44f5-8add-c9c7300f3858)
+
+I now needed to build this solution for a two input NAND Gate!
+
+"Yes I would like a C implementation of this rule for my perceptron for a NAND gate"
+
+ChatGPT provided me the following code that could be used again in C.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+// Activation function
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+// Derivative of sigmoid for gradient calculation
+double sigmoid_derivative(double x) {
+    double s = sigmoid(x);
+    return s * (1 - s);
+}
+
+// Forward pass
+double forward(double inputs[], double weights[], double bias) {
+    double z = 0.0;
+    for (int i = 0; i < 2; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+// Training the perceptron using the Perceptron Learning Rule
+void train(double weights[], double *bias, double learning_rate, int epochs) {
+    // NAND gate truth table
+    double training_inputs[4][2] = {
+        {0, 0},
+        {0, 1},
+        {1, 0},
+        {1, 1}
+    };
+    double labels[4] = {1, 1, 1, 0};
+
+    for (int e = 0; e < epochs; e++) {
+        for (int i = 0; i < 4; i++) {
+            double *x = training_inputs[i];
+            double y = labels[i];
+
+            // Weighted sum
+            double z = x[0] * weights[0] + x[1] * weights[1] + *bias;
+            double output = sigmoid(z);
+            double error = y - output;
+
+            // Gradient descent update
+            double delta = error * sigmoid_derivative(z);
+            for (int j = 0; j < 2; j++) {
+                weights[j] += learning_rate * delta * x[j];
+            }
+            *bias += learning_rate * delta;
+        }
+    }
+}
+
+int main() {
+    double weights[2] = {0.0, 0.0};
+    double bias = 0.0;
+    double learning_rate = 0.1;
+    int epochs = 10000;
+
+    train(weights, &bias, learning_rate, epochs);
+
+    printf("Trained weights: w1=%.4f, w2=%.4f\n", weights[0], weights[1]);
+    printf("Trained bias: %.4f\n\n", bias);
+
+    // Test the trained perceptron on NAND inputs
+    int inputs[4][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+    for (int i = 0; i < 4; i++) {
+        double in[2] = {inputs[i][0], inputs[i][1]};
+        double out = forward(in, weights, bias);
+        printf("Input: %d %d -> Output: %.4f (rounded: %d)\n",
+               inputs[i][0], inputs[i][1], out, out >= 0.5 ? 1 : 0);
+    }
+
+    return 0;
+}
+```
+
+It also gave me example output of what the training would look like.
+
+```yaml
+Trained weights: w1=-5.3964, w2=-5.3964
+Trained bias: 8.0533
+
+Input: 0 0 -> Output: 0.9997 (rounded: 1)
+Input: 0 1 -> Output: 0.9938 (rounded: 1)
+Input: 1 0 -> Output: 0.9938 (rounded: 1)
+Input: 1 1 -> Output: 0.0190 (rounded: 0)
+```
+
+We notice in the code segment that it gave us that our epoch was 10k runs. This is in fact way more than what is needed to train the
+neuron layer. I did not correct ChatGPT because (1) I am still new to this and uncertain of where I should focus on changes and (2)
+I wanted to keep the experiment of vibe coding going, where I look for, run, and correct ChatGPT coding standards. Again this is the C
+code that I used.
+
+I wanted to push this farther though, I wanted to try training for a generalized NAND gate of N inputs, not just that for a 2 input NAND
+gate. Here is my prompt to get training for that.
+
+"can we re-write this test for a generalized binary NAND function?"
+
+First ChatGPT explained to me the gate explanation for how it would do that generalized gate training.
+
+![Generalized NAND Training](https://github.com/user-attachments/assets/04845f90-1502-4374-b55c-544491ac8d85)
+
+We see that instead of using the LUT that it did in the other C-code, it would train using C primitives, such that bitwise ANDs that are NOTed
+are equivalent to NAND (since C does not have a NAND primitive unless you do `~&`). This is important because we will not have the luxury of a
+LUT since we do not know the size of the input that the user is going to give us.
+
+Here is the code and example output that was provided by ChatGPT
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+// Sigmoid and its derivative
+double sigmoid(double x) {
+    return 1.0 / (1.0 + exp(-x));
+}
+
+double sigmoid_derivative(double x) {
+    double s = sigmoid(x);
+    return s * (1 - s);
+}
+
+// Evaluate NAND truth table for N binary inputs
+int nand_target(int *inputs, int size) {
+    int and_result = 1;
+    for (int i = 0; i < size; i++) {
+        and_result &= inputs[i];
+    }
+    return !and_result;
+}
+
+// Generate all binary combinations for N inputs
+void generate_inputs(int **data, int n_inputs, int n_samples) {
+    for (int i = 0; i < n_samples; i++) {
+        for (int j = 0; j < n_inputs; j++) {
+            data[i][j] = (i >> (n_inputs - j - 1)) & 1;
+        }
+    }
+}
+
+// Forward pass
+double forward(int *inputs, double *weights, double bias, int size) {
+    double z = 0.0;
+    for (int i = 0; i < size; i++) {
+        z += inputs[i] * weights[i];
+    }
+    z += bias;
+    return sigmoid(z);
+}
+
+// Training
+void train(double *weights, double *bias, int n_inputs, double lr, int epochs) {
+    int n_samples = 1 << n_inputs;
+
+    // Allocate training data
+    int **train_data = malloc(n_samples * sizeof(int *));
+    for (int i = 0; i < n_samples; i++) {
+        train_data[i] = malloc(n_inputs * sizeof(int));
+    }
+
+    generate_inputs(train_data, n_inputs, n_samples);
+
+    for (int e = 0; e < epochs; e++) {
+        for (int i = 0; i < n_samples; i++) {
+            int *x = train_data[i];
+            int y = nand_target(x, n_inputs);
+
+            double z = 0.0;
+            for (int j = 0; j < n_inputs; j++) {
+                z += weights[j] * x[j];
+            }
+            z += *bias;
+
+            double output = sigmoid(z);
+            double error = y - output;
+            double delta = error * sigmoid_derivative(z);
+
+            for (int j = 0; j < n_inputs; j++) {
+                weights[j] += lr * delta * x[j];
+            }
+            *bias += lr * delta;
+        }
+    }
+
+    // Free data
+    for (int i = 0; i < n_samples; i++) free(train_data[i]);
+    free(train_data);
+}
+
+int main() {
+    int n_inputs = 3;
+    int n_samples = 1 << n_inputs; // 2^n_inputs
+    double lr = 0.1;
+    int epochs = 10000;
+
+    double *weights = calloc(n_inputs, sizeof(double));
+    double bias = 0.0;
+
+    train(weights, &bias, n_inputs, lr, epochs);
+
+    printf("Trained weights and bias:\n");
+    for (int i = 0; i < n_inputs; i++) {
+        printf("w[%d] = %.4f\n", i, weights[i]);
+    }
+    printf("bias = %.4f\n\n", bias);
+
+    printf("Testing NAND gate with %d inputs:\n", n_inputs);
+    for (int i = 0; i < n_samples; i++) {
+        int inputs[n_inputs];
+        for (int j = 0; j < n_inputs; j++) {
+            inputs[j] = (i >> (n_inputs - j - 1)) & 1;
+        }
+
+        double out = forward(inputs, weights, bias, n_inputs);
+        int predicted = out >= 0.5 ? 1 : 0;
+
+        printf("Input: ");
+        for (int j = 0; j < n_inputs; j++) {
+            printf("%d ", inputs[j]);
+        }
+        printf("-> Output: %.4f (rounded: %d)\n", out, predicted);
+    }
+
+    free(weights);
+    return 0;
+}
+```
+
+```yaml
+Trained weights and bias:
+w[0] = -4.9864
+w[1] = -4.9864
+w[2] = -4.9864
+bias = 7.4804
+
+Testing NAND gate with 3 inputs:
+Input: 0 0 0 -> Output: 0.9994 (rounded: 1)
+Input: 0 0 1 -> Output: 0.9992 (rounded: 1)
+Input: 0 1 0 -> Output: 0.9992 (rounded: 1)
+Input: 0 1 1 -> Output: 0.9988 (rounded: 1)
+Input: 1 0 0 -> Output: 0.9992 (rounded: 1)
+Input: 1 0 1 -> Output: 0.9988 (rounded: 1)
+Input: 1 1 0 -> Output: 0.9988 (rounded: 1)
+Input: 1 1 1 -> Output: 0.0125 (rounded: 0)
+```
+
 
 # Final Project
 
