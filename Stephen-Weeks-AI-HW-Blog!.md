@@ -1530,6 +1530,8 @@ of the bottleneck and its ordering was a bit weak. While I agree with the Q-tabl
 the computational overhead of the Q-alg calculation was huge! And because it couldn't checkout the code, it couldn't run
 any internal profilers. This is bad, so clearly make sure you feed code to ChatGPT before asking it to analyze code.
 
+[Challenge 10 Transcript](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/doc/transcripts/Q_Learning_Hardware_Transcript.pdf)
+
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
