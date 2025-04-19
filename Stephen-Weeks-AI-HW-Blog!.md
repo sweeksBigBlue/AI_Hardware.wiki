@@ -1310,6 +1310,226 @@ Input: 1 1 -> Output: 0.0248 (rounded: 0)
 ```
 So we can see that solving the XOR problem can be done with a simple MLP as we discussed in our class lecture.
 
+# Week 3
+
+## Challenge 10
+
+There were two ways I could approach the problem this week, I could feed it the code from the repo or ask it to look at the repo itself and
+do its best to interpret the code. I chose the latter for two reasons: (1) I wanted to see the limitations of ChatGPT without direct guidance
+from myself and (2) test my prompt skills as I feel these sort of questions will become increasingly more important the deeper and more
+complex my NeRF project becomes.
+
+So I started off with a simple question for ChatGPT:
+
+"Can you see this repo: https://github.com/ronanmmurphy/Q-Learning-Algorithm? What does it do?"
+
+ChatGPT did a really good job of scanning the code and giving me examples of each of the main description points. As would be expected it
+went through the Q-learning algorithm and how it was trying to solve the frozen lake problem. It touched on key components (agent and state),
+the Q algorithm and each of its parts: specifically the function `Q(s, a) ← (1 - α) * Q(s, a) + α * (reward + γ * max Q(s', a'))` and a nice
+summary on the total synthesis of this explanation. Below is a snippet of the output.
+
+![Q-learning explanation](https://github.com/user-attachments/assets/1170f6f9-6a11-46de-acd0-1d9159d8af36)
+
+Now that I had this explanation I requested that ChatGPT to find me computational bottlenecks (without giving it the python directly).
+
+"Now find me computational bottlenecks in this code. Explain why they are bottlenecks and how you got to them please"
+
+Here I ran into a real limitation of ChatGPT. Below is the full response, but to sum it up: ChatGPT doesn't seem capable of checking out
+a public repo and executing code locally. This could be a software security limitation to avoid running dangerous code or just a limitation
+of the module. Because I know you can feed code into the LLM, I assume it is more that latter than the former.
+
+"Looks like I ran into an issue trying to directly fetch the raw code file from GitHub—I'm only able to click through URLs that you provide, and that one wasn't accessible in that way."
+
+It did however analyze the code by scanning the repo. Here are the bottlenecks it gave with a quick overview:
+
+(1) Agent.train() loop --> insufficient use of the state class. It did point out at 10k epochs its not a huge deal but is inefficient and
+could become a problem for larger grid models than 5x5.
+
+(2) Q-table lookup --> double hash lookup is a major issue for memory lookups, leading to memory bottlenecks. I was surprised it could analyze
+for memory issues and not just speed issues.
+
+(3) Random action selection for Epsilon-Greedy Policy --> the main crux here is the slowness comes from calling it multiple times in a loop. This
+time could add up to inefficiencies.
+
+(4) Display bottleneck --> this is unimportant to the problem at hand (I should have asked it to only look at the algorithm)
+
+(5) Iterate over end state conditions --> This takes O(n) time to search, a set list or dictionary would be O(1) time and can be specified to the
+search space size (ignoring generalization for its suggested approach).
+
+While this information is very interesting, I was disappointed by the lack of explanation and detailed references it gave from the first prompt.
+So I followed up with:
+
+"Can you re-do above but this time give the line numbers where you found the bottlenecks?"
+
+I did this because I wanted clear specific examples as I had read the code myself and compiled a different list (mine was: (1) Q computation,
+(2) Q table lookup, (3) state updates). This led to a more satisfactory result but ChatGPT did fail to give the correct line numbers. But it was
+close enough in the ball park I could see what code it "thought" it was seeing.
+
+![Line Number Specified Bottlenecks](https://github.com/user-attachments/assets/b29231ec-ddc5-451c-97c9-b513cd1f967c)
+  
+
+We have a list of bottlenecks, but what are the biggest issues?
+
+"What do you think are the biggest bottlenecks of those you identified? Ignore the visualization issues"
+
+This time I told it to ignore the visualization issue as we do not need to accelerate that! Below are the screen grabs of the top two results along
+with the summary it provided.
+
+![Q Issue 1](https://github.com/user-attachments/assets/deb587ed-db72-4b43-afc6-e302b74917a2)
+
+![Q Issue 2](https://github.com/user-attachments/assets/766ad512-83dd-4787-b3ef-6745e7fb6b5d)
+
+![Q Issue Summary](https://github.com/user-attachments/assets/ecb74f87-3f89-49f0-b9ce-eab76ce3a020)
+
+Okay, we have the two major issues we want to solve. How can we solve these in hardware?
+
+"Okay, can you propose a hardware implementation for the two biggest bottlenecks?"
+
+For the Q-table issue ChatGPT suggested we design an SRAM-backed Q-table array. So a memory LUT (similar to the paper!). For the issue
+of the constant state update, we could simplify by having the state be a finite state machine (FSM) with reward logic baked into a LUT.
+It even gave me an idea of how to use this accelerator on an FPGA without prompting! But we will ignore that for now and just focus on
+the HW SystemVerilog design.
+
+"Please write me SystemVerilog for these two hardware implementations. Treat them as two separate files please so I can parse them more easily but that is my only requirement."
+
+I am giving complete free reign to ChatGPT to design these modules, I just wanted them to be easily readable for me. And to my surprise it
+did the Q-table lookup correct out of the gate!
+
+```sv
+// Q-Table Hardware: SRAM-Based Implementation for 25 states × 4 actions
+// Fixed-point 16-bit Q-values, dual-port SRAM for simultaneous read/write
+
+module QTable #(parameter STATE_BITS = 5, // log2(25) = 5
+                parameter ACTION_BITS = 2, // log2(4) = 2
+                parameter Q_WIDTH = 16)(
+    input logic clk,
+    input logic rst,
+
+    // Read interface
+    input logic [STATE_BITS-1:0] read_state,
+    input logic [ACTION_BITS-1:0] read_action,
+    output logic [Q_WIDTH-1:0] q_read_data,
+
+    // Write interface
+    input logic we, // write enable
+    input logic [STATE_BITS-1:0] write_state,
+    input logic [ACTION_BITS-1:0] write_action,
+    input logic [Q_WIDTH-1:0] q_write_data
+);
+
+    // 25 states x 4 actions
+    localparam ENTRY_COUNT = 25 * 4;
+    logic [Q_WIDTH-1:0] q_table [0:ENTRY_COUNT-1];
+
+    logic [6:0] read_addr, write_addr;
+    assign read_addr  = {read_state, read_action};
+    assign write_addr = {write_state, write_action};
+
+    // Read
+    assign q_read_data = q_table[read_addr];
+
+    // Write
+    always_ff @(posedge clk) begin
+        if (we) begin
+            q_table[write_addr] <= q_write_data;
+        end
+    end
+
+endmodule
+```
+
+However, the FSM had a serious issue: implied latches! Not only was there not a `default:` case (since it is not using unique_case)
+but there is not an else to the ifs! (It could also solve this by always doing the latch assignment before the case). So let us have
+it fix these issues.
+
+"State Fsm Sv has implicit latches in the case statement, make sure that we have an else with each case"
+
+It did fix the latch! The `default` latch to be specific. But it did not fix the if-else latches. So lets push it a little harder
+to give us correct SystemVerilog.
+
+"In State Fsm Sv there also needs to be an else for each if"
+
+And it did it! 👍 
+
+```sv
+// State Tracker FSM for 5x5 Grid (FrozenLake environment)
+// Handles (x, y) position, obstacle detection, and reset logic
+
+module StateFSM #(parameter X_BITS = 3,  // log2(5) = 3
+                   parameter Y_BITS = 3)(
+    input logic clk,
+    input logic rst,
+    input logic [1:0] action,  // 2-bit input: 00=up, 01=down, 10=left, 11=right
+    input logic step,         // step trigger (advance 1 time step)
+
+    output logic [X_BITS-1:0] pos_x,
+    output logic [Y_BITS-1:0] pos_y,
+    output logic is_hole,
+    output logic is_goal
+);
+
+    // Internal position registers
+    logic [X_BITS-1:0] x;
+    logic [Y_BITS-1:0] y;
+
+    // Hole ROM: hardcoded 4 positions
+    function logic is_hole_pos(input logic [2:0] x_in, input logic [2:0] y_in);
+        return (x_in == 1 && y_in == 0) ||
+               (x_in == 3 && y_in == 1) ||
+               (x_in == 4 && y_in == 2) ||
+               (x_in == 1 && y_in == 3);
+    endfunction
+
+    function logic is_goal_pos(input logic [2:0] x_in, input logic [2:0] y_in);
+        return (x_in == 4 && y_in == 4);
+    endfunction
+
+    // Position update
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst) begin
+            x <= 0;
+            y <= 0;
+        end else if (step) begin
+            case (action)
+                2'b00: begin
+                    if (y > 0) y <= y - 1;
+                    else y <= y;
+                end
+                2'b01: begin
+                    if (y < 4) y <= y + 1;
+                    else y <= y;
+                end
+                2'b10: begin
+                    if (x > 0) x <= x - 1;
+                    else x <= x;
+                end
+                2'b11: begin
+                    if (x < 4) x <= x + 1;
+                    else x <= x;
+                end
+                default: begin
+                    x <= x;
+                    y <= y;
+                end
+            endcase
+        end
+    end
+
+    assign pos_x = x;
+    assign pos_y = y;
+    assign is_hole = is_hole_pos(x, y);
+    assign is_goal = is_goal_pos(x, y);
+
+endmodule
+```
+
+We now have an FSM to fix the state issue.
+
+Overall how did ChatGPT do? Not great. It correctly identified and understood the algorithm, but I think its analysis
+of the bottleneck and its ordering was a bit weak. While I agree with the Q-table and state issues, I do think ignoring
+the computational overhead of the Q-alg calculation was huge! And because it couldn't checkout the code, it couldn't run
+any internal profilers. This is bad, so clearly make sure you feed code to ChatGPT before asking it to analyze code.
+
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
