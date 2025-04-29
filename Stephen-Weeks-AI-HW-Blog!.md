@@ -2134,7 +2134,8 @@ isn't worth it, and that we should be careful of what we offload to the GPU manu
 for operations of N=14 and less that the cost savings were no longer there for GPU run time.
 
 ## Challenge 14 
- 
+For this challenge we are going to be comparing the Fibonacci sequence and its results and CUDA. As this is a well known serial algorithm,
+it will be good to look at the results and how the differences could be measured and weighed.
 
 # Final Project
 
