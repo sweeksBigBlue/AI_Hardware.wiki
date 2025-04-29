@@ -1532,6 +1532,133 @@ any internal profilers. This is bad, so clearly make sure you feed code to ChatG
 
 [Challenge 10 Transcript](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/doc/transcripts/Q_Learning_Hardware_Transcript.pdf)
 
+# Week 4 Challenges
+
+## Challenge 13
+For this challenge we were modifying saxpy code that was given in this [CUDA link](https://developer.nvidia.com/blog/easy-introduction-cuda-c-and-c).
+We were asked to develop beyond that to be able to modify code to view N runs with detailed explanation and information on what we were seeing. I started 
+by trying to get the system to run in Google Collab. This failed spectacularly so I switched to a 2080 GPU processor I have at work. While at first
+I tried ChatGPT to help me download the CUDA Tools for 24.04 but found Reddit more useful for that (I will not worry about posting a link here as that
+can be easily found on the internet).
+
+Once that was all done I ran using the `nvcc -o saxpy saxpy.cu` command, but was seeing weird results. My errors were showing a 2.0 with timing being incorrect. So I asked ChatGPT about this while providing a screenshot for the errors that I was seeing. CUDA offered to add profiling for the code I had
+that was running between N=[16,30). I told it to add that profiling for me, here is the profiling code it provided.
+
+```c++
+#include <stdio.h>
+#include <math.h>  // for fabsf()
+
+__global__ void saxpy(int n, float a, float *x, float *y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n)
+        y[i] = a * x[i] + y[i];
+}
+
+int main(void) {
+    // Sweep N from 2^16 to 2^30
+    for (int exp = 16; exp <= 30; exp++) {
+        unsigned long long N = 1ULL << exp;
+        float *x = nullptr, *y = nullptr, *d_x = nullptr, *d_y = nullptr;
+        
+        // Allocate host memory
+        x = (float *)malloc(N * sizeof(float));
+        y = (float *)malloc(N * sizeof(float));
+        
+        if (x == nullptr || y == nullptr) {
+            printf("Skipping N = 2^%d (%llu elements): Host malloc failed (too large)\n", exp, N);
+            continue;
+        }
+
+        // Allocate device memory
+        if (cudaMalloc(&d_x, N * sizeof(float)) != cudaSuccess ||
+            cudaMalloc(&d_y, N * sizeof(float)) != cudaSuccess) {
+            printf("Skipping N = 2^%d (%llu elements): Device cudaMalloc failed (too large)\n", exp, N);
+            free(x);
+            free(y);
+            continue;
+        }
+
+        // Initialize x and y arrays
+        for (unsigned long long i = 0; i < N; i++) {
+            x[i] = 1.0f;
+            y[i] = 2.0f;
+        }
+        
+        cudaMemcpy(d_x, x, N * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_y, y, N * sizeof(float), cudaMemcpyHostToDevice);
+
+        // Create CUDA events for timing
+        cudaEvent_t start, stop;
+        cudaEventCreate(&start);
+        cudaEventCreate(&stop);
+
+        // Record start event
+        cudaEventRecord(start);
+
+        // Launch kernel
+        int threadsPerBlock = 256;
+        int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+        saxpy<<<blocksPerGrid, threadsPerBlock>>>(N, 2.0f, d_x, d_y);
+
+        // Synchronize to make sure kernel actually finishes
+        cudaError_t errSync  = cudaDeviceSynchronize();
+        cudaError_t errAsync = cudaGetLastError();
+        if (errSync != cudaSuccess) {
+            printf("Sync kernel error at N=2^%d: %s\n", exp, cudaGetErrorString(errSync));
+        }
+        if (errAsync != cudaSuccess) {
+            printf("Async kernel error at N=2^%d: %s\n", exp, cudaGetErrorString(errAsync));
+        }
+
+        // Record stop event
+        cudaEventRecord(stop);
+        cudaEventSynchronize(stop);
+
+        // Calculate elapsed time
+        float milliseconds = 0;
+        cudaEventElapsedTime(&milliseconds, start, stop);
+
+        // Copy result back to host
+        cudaMemcpy(y, d_y, N * sizeof(float), cudaMemcpyDeviceToHost);
+
+        // Compute maximum error
+        float maxError = 0.0f;
+        for (unsigned long long i = 0; i < N; i++) {
+            maxError = fmaxf(maxError, fabsf(y[i] - 4.0f));
+        }
+
+        // Output results
+        printf("N = 2^%d (%llu elements): Execution time = %.3f ms, Max error = %f\n",
+               exp, N, milliseconds, maxError);
+
+        // Clean up
+        cudaEventDestroy(start);
+        cudaEventDestroy(stop);
+        cudaFree(d_x);
+        cudaFree(d_y);
+        free(x);
+        free(y);
+    }
+
+    return 0;
+}
+```
+
+This helped give the following error:
+"Async kernel error at N=2^19: the provided PTX was compiled with an unsupported toolchain."
+
+Which meant I wasn't using the right tool chain. My tools were to advanced for my GPU (easy to do in Linux I discovered). ChatGPT
+explained that I could assign the architecture in my run command, and that in Linux I could find out my GPU information by running
+`nvidia-smi`.
+
+This gave me the following screenshot:
+![GPU Info](https://github.com/user-attachments/assets/5f4681d1-2fbf-421b-b8b3-b5b0f3504f94)
+
+That I was able to feed into ChatGPT for it to give me the arch that I needed, which turned out to be sm_75. Thanks to that I could
+re-run my command `nvcc -arch=sm_75 -o saxpy saxpy.cu` and got correct good results!
+![GPU saxpy results](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/Saxpy_code.png).
+
+
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
