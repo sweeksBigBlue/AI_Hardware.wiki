@@ -1656,8 +1656,485 @@ This gave me the following screenshot:
 
 That I was able to feed into ChatGPT for it to give me the arch that I needed, which turned out to be sm_75. Thanks to that I could
 re-run my command `nvcc -arch=sm_75 -o saxpy saxpy.cu` and got correct good results!
-![GPU saxpy results](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/Saxpy_code.png).
 
+![GPU saxpy results](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/Saxpy_code.png)
+
+Now that I had the result I wanted, ChatGPT asked if I would like to log information and timing in a bar graph, and I suggested this
+would be a great result!
+
+```c++
+#include <stdio.h>
+#include <math.h>
+#include <fstream>
+
+__global__ void saxpy(int n, float a, float *x, float *y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n)
+        y[i] = a * x[i] + y[i];
+}
+
+int main(void) {
+    std::ofstream csv("saxpy_log.csv");
+    csv << "log2_N,N,ExecutionTime_ms,MaxError\n";
+
+    for (int exp = 16; exp <= 29; exp++) {
+        unsigned long long N = 1ULL << exp;
+        float *x = nullptr, *y = nullptr, *d_x = nullptr, *d_y = nullptr;
+
+        x = (float *)malloc(N * sizeof(float));
+        y = (float *)malloc(N * sizeof(float));
+        if (x == nullptr || y == nullptr) {
+            printf("Skipping N = 2^%d: malloc failed\n", exp);
+            continue;
+        }
+
+        if (cudaMalloc(&d_x, N * sizeof(float)) != cudaSuccess ||
+            cudaMalloc(&d_y, N * sizeof(float)) != cudaSuccess) {
+            printf("Skipping N = 2^%d: cudaMalloc failed\n", exp);
+            free(x); free(y);
+            continue;
+        }
+
+        for (unsigned long long i = 0; i < N; i++) {
+            x[i] = 1.0f;
+            y[i] = 2.0f;
+        }
+
+        cudaMemcpy(d_x, x, N * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_y, y, N * sizeof(float), cudaMemcpyHostToDevice);
+
+        cudaEvent_t start, stop;
+        cudaEventCreate(&start);
+        cudaEventCreate(&stop);
+        cudaEventRecord(start);
+
+        int threadsPerBlock = 256;
+        int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+        saxpy<<<blocksPerGrid, threadsPerBlock>>>(N, 2.0f, d_x, d_y);
+
+        cudaError_t errSync = cudaDeviceSynchronize();
+        cudaError_t errAsync = cudaGetLastError();
+
+        cudaEventRecord(stop);
+        cudaEventSynchronize(stop);
+
+        float ms = 0.0f;
+        cudaEventElapsedTime(&ms, start, stop);
+
+        cudaMemcpy(y, d_y, N * sizeof(float), cudaMemcpyDeviceToHost);
+
+        float maxError = 0.0f;
+        for (unsigned long long i = 0; i < N; i++) {
+            maxError = fmaxf(maxError, fabsf(y[i] - 4.0f));
+        }
+
+        printf("N = 2^%d (%llu elements): Execution time = %.3f ms, Max error = %f\n",
+               exp, N, ms, maxError);
+
+        csv << exp << "," << N << "," << ms << "," << maxError << "\n";
+
+        cudaEventDestroy(start);
+        cudaEventDestroy(stop);
+        cudaFree(d_x);
+        cudaFree(d_y);
+        free(x);
+        free(y);
+    }
+
+    csv.close();
+    return 0;
+}
+```
+
+This would output to `saxpy_log.csv` but we also need to graph it which it provided the python code to do so.
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Load CSV
+df = pd.read_csv("saxpy_log.csv")
+
+# Plot bar chart
+plt.figure(figsize=(12, 6))
+plt.bar(df["log2_N"], df["ExecutionTime_ms"], width=0.5)
+
+plt.xlabel("log₂(N)")
+plt.ylabel("Execution Time (ms)")
+plt.title("SAXPY Kernel Execution Time vs Input Size (log scale)")
+plt.xticks(df["log2_N"])  # show every log2(N) tick
+plt.grid(axis="y", linestyle="--", alpha=0.7)
+
+plt.tight_layout()
+plt.savefig("saxpy_execution_time.png", dpi=300)
+plt.show()
+```
+
+Which when ran resulted in the following graph.
+
+![first graph](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/saxpy_timing.png)
+
+But we can do better than this! I requested ChatGPT to generate a theoretical graph of the memory usage along with the timing from
+its suggestion. I thought this would be a good peak into what our overall bandwidth usage versus timing would be like. Below is the
+python code it provided and the generated chart!
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Load CSV
+df = pd.read_csv("saxpy_log.csv")
+
+# Compute bandwidth (in GB/s)
+df["Bandwidth_GBps"] = (3 * df["N"] * 4) / (df["ExecutionTime_ms"] * 1e6)
+
+# Create dual-axis plot
+fig, ax1 = plt.subplots(figsize=(12, 6))
+
+# Bar chart: execution time
+bars = ax1.bar(df["log2_N"], df["ExecutionTime_ms"], width=0.5, label="Execution Time (ms)", color="skyblue")
+ax1.set_xlabel("log₂(N)")
+ax1.set_ylabel("Execution Time (ms)", color="blue")
+ax1.tick_params(axis="y", labelcolor="blue")
+
+# Line chart: bandwidth
+ax2 = ax1.twinx()
+ax2.plot(df["log2_N"], df["Bandwidth_GBps"], color="red", marker="o", label="Bandwidth (GB/s)")
+ax2.set_ylabel("Effective Bandwidth (GB/s)", color="red")
+ax2.tick_params(axis="y", labelcolor="red")
+
+# Title and layout
+plt.title("SAXPY Performance: Execution Time & Bandwidth vs log₂(N)")
+fig.tight_layout()
+plt.grid(True, axis="y", linestyle="--", alpha=0.6)
+
+plt.savefig("saxpy_dual_axis.png", dpi=300)
+plt.show()
+```
+
+![second graph](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/saxpy_TimingvMemory.png)
+
+We are looking better but now lets see if we post the full bullet point four of the task into ChatGPT asking for CUDA and python code
+what it will give for us. Again, trying not to lead it to much but first see how close to my desired result it can get. As you will
+see below, it doesn't do a great job when left alone to its own devices.
+
+```c++
+#include <stdio.h>
+#include <math.h>
+#include <fstream>
+#include <chrono>
+
+__global__ void saxpy(int n, float a, float *x, float *y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n)
+        y[i] = a * x[i] + y[i];
+}
+
+int main(void) {
+    std::ofstream csv("saxpy_profiled_log.csv");
+    csv << "log2_N,N,KernelTime_ms,TotalTime_ms,MaxError\n";
+
+    for (int exp = 16; exp <= 29; exp++) {
+        auto total_start = std::chrono::high_resolution_clock::now();
+
+        unsigned long long N = 1ULL << exp;
+        float *x = nullptr, *y = nullptr, *d_x = nullptr, *d_y = nullptr;
+
+        x = (float *)malloc(N * sizeof(float));
+        y = (float *)malloc(N * sizeof(float));
+        if (!x || !y) {
+            printf("Skipping N = 2^%d: malloc failed\n", exp);
+            continue;
+        }
+
+        if (cudaMalloc(&d_x, N * sizeof(float)) != cudaSuccess ||
+            cudaMalloc(&d_y, N * sizeof(float)) != cudaSuccess) {
+            printf("Skipping N = 2^%d: cudaMalloc failed\n", exp);
+            free(x); free(y);
+            continue;
+        }
+
+        for (unsigned long long i = 0; i < N; i++) {
+            x[i] = 1.0f;
+            y[i] = 2.0f;
+        }
+
+        cudaMemcpy(d_x, x, N * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_y, y, N * sizeof(float), cudaMemcpyHostToDevice);
+
+        // --- Measure kernel time only ---
+        cudaEvent_t start, stop;
+        cudaEventCreate(&start);
+        cudaEventCreate(&stop);
+        cudaEventRecord(start);
+
+        int threadsPerBlock = 256;
+        int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+        saxpy<<<blocksPerGrid, threadsPerBlock>>>(N, 2.0f, d_x, d_y);
+
+        cudaError_t errSync = cudaDeviceSynchronize();
+        cudaError_t errAsync = cudaGetLastError();
+        if (errSync != cudaSuccess) printf("Sync error at N=2^%d: %s\n", exp, cudaGetErrorString(errSync));
+        if (errAsync != cudaSuccess) printf("Async error at N=2^%d: %s\n", exp, cudaGetErrorString(errAsync));
+
+        cudaEventRecord(stop);
+        cudaEventSynchronize(stop);
+
+        float kernel_ms = 0.0f;
+        cudaEventElapsedTime(&kernel_ms, start, stop);
+
+        cudaMemcpy(y, d_y, N * sizeof(float), cudaMemcpyDeviceToHost);
+
+        float maxError = 0.0f;
+        for (unsigned long long i = 0; i < N; i++) {
+            maxError = fmaxf(maxError, fabsf(y[i] - 4.0f));
+        }
+
+        auto total_end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double, std::milli> total_ms = total_end - total_start;
+
+        printf("N = 2^%d (%llu): Kernel = %.3f ms, Total = %.3f ms, Max error = %f\n",
+               exp, N, kernel_ms, total_ms.count(), maxError);
+
+        csv << exp << "," << N << "," << kernel_ms << "," << total_ms.count() << "," << maxError << "\n";
+
+        // Cleanup
+        cudaEventDestroy(start);
+        cudaEventDestroy(stop);
+        cudaFree(d_x);
+        cudaFree(d_y);
+        free(x);
+        free(y);
+    }
+
+    csv.close();
+    return 0;
+}
+```
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Load the CSV
+df = pd.read_csv("saxpy_profiled_log.csv")
+
+# Set bar width and positions
+bar_width = 0.35
+x = np.arange(len(df["log2_N"]))
+
+# Create the plot
+fig, ax = plt.subplots(figsize=(12, 6))
+
+# Bars for kernel time
+bars1 = ax.bar(x - bar_width/2, df["KernelTime_ms"], width=bar_width, label="Kernel Time (ms)", color="skyblue")
+
+# Bars for total time
+bars2 = ax.bar(x + bar_width/2, df["TotalTime_ms"], width=bar_width, label="Total Time (ms)", color="lightcoral")
+
+# Labels and titles
+ax.set_xlabel("log₂(N)")
+ax.set_ylabel("Time (ms)")
+ax.set_title("SAXPY: Kernel vs Total Execution Time")
+ax.set_xticks(x)
+ax.set_xticklabels(df["log2_N"])
+ax.legend()
+
+plt.grid(axis="y", linestyle="--", alpha=0.7)
+plt.tight_layout()
+plt.savefig("saxpy_kernel_vs_total.png", dpi=300)
+plt.show()
+```
+
+![third graph](https://github.com/user-attachments/assets/eeb08047-90d6-46ac-9cd8-c9f1ab61fa08)
+
+Okay, lets guide it now with some real granularity.
+
+"Can we get more granularity and see the timing for each operation in the algorithm and visualize that?"
+
+```c++
+#include <stdio.h>
+#include <math.h>
+#include <fstream>
+#include <chrono>
+
+__global__ void saxpy(int n, float a, float *x, float *y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n)
+        y[i] = a * x[i] + y[i];
+}
+
+int main(void) {
+    std::ofstream csv("saxpy_microbench_log.csv");
+    csv << "log2_N,N,MallocTime_ms,CudaMallocTime_ms,MemcpyH2DTime_ms,KernelTime_ms,MemcpyD2HTime_ms,FreeTime_ms,MaxError\n";
+
+    for (int exp = 16; exp <= 29; exp++) {
+        unsigned long long N = 1ULL << exp;
+
+        auto malloc_start = std::chrono::high_resolution_clock::now();
+        float *x = (float *)malloc(N * sizeof(float));
+        float *y = (float *)malloc(N * sizeof(float));
+        auto malloc_end = std::chrono::high_resolution_clock::now();
+        if (!x || !y) {
+            printf("Skipping N = 2^%d: malloc failed\n", exp);
+            continue;
+        }
+        std::chrono::duration<double, std::milli> malloc_time = malloc_end - malloc_start;
+
+        // CUDA events
+        cudaEvent_t startMalloc, stopMalloc;
+        cudaEvent_t startH2D, stopH2D;
+        cudaEvent_t startKernel, stopKernel;
+        cudaEvent_t startD2H, stopD2H;
+
+        cudaEventCreate(&startMalloc);
+        cudaEventCreate(&stopMalloc);
+        cudaEventCreate(&startH2D);
+        cudaEventCreate(&stopH2D);
+        cudaEventCreate(&startKernel);
+        cudaEventCreate(&stopKernel);
+        cudaEventCreate(&startD2H);
+        cudaEventCreate(&stopD2H);
+
+        // cudaMalloc
+        cudaEventRecord(startMalloc);
+        float *d_x = nullptr, *d_y = nullptr;
+        cudaMalloc(&d_x, N * sizeof(float));
+        cudaMalloc(&d_y, N * sizeof(float));
+        cudaEventRecord(stopMalloc);
+        cudaEventSynchronize(stopMalloc);
+
+        // Initialize x and y
+        for (unsigned long long i = 0; i < N; i++) {
+            x[i] = 1.0f;
+            y[i] = 2.0f;
+        }
+
+        // memcpy host-to-device
+        cudaEventRecord(startH2D);
+        cudaMemcpy(d_x, x, N * sizeof(float), cudaMemcpyHostToDevice);
+        cudaMemcpy(d_y, y, N * sizeof(float), cudaMemcpyHostToDevice);
+        cudaEventRecord(stopH2D);
+        cudaEventSynchronize(stopH2D);
+
+        // Kernel
+        cudaEventRecord(startKernel);
+        int threadsPerBlock = 256;
+        int blocksPerGrid = (N + threadsPerBlock - 1) / threadsPerBlock;
+        saxpy<<<blocksPerGrid, threadsPerBlock>>>(N, 2.0f, d_x, d_y);
+        cudaDeviceSynchronize();
+        cudaEventRecord(stopKernel);
+        cudaEventSynchronize(stopKernel);
+
+        // memcpy device-to-host
+        cudaEventRecord(startD2H);
+        cudaMemcpy(y, d_y, N * sizeof(float), cudaMemcpyDeviceToHost);
+        cudaEventRecord(stopD2H);
+        cudaEventSynchronize(stopD2H);
+
+        // Compute error
+        float maxError = 0.0f;
+        for (unsigned long long i = 0; i < N; i++) {
+            maxError = fmaxf(maxError, fabsf(y[i] - 4.0f));
+        }
+
+        // Free memory
+        auto free_start = std::chrono::high_resolution_clock::now();
+        cudaFree(d_x);
+        cudaFree(d_y);
+        free(x);
+        free(y);
+        auto free_end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double, std::milli> free_time = free_end - free_start;
+
+        // Measure all CUDA times
+        float cudaMalloc_ms, h2d_ms, kernel_ms, d2h_ms;
+        cudaEventElapsedTime(&cudaMalloc_ms, startMalloc, stopMalloc);
+        cudaEventElapsedTime(&h2d_ms, startH2D, stopH2D);
+        cudaEventElapsedTime(&kernel_ms, startKernel, stopKernel);
+        cudaEventElapsedTime(&d2h_ms, startD2H, stopD2H);
+
+        printf("N = 2^%d: malloc=%.3fms cudaMalloc=%.3fms h2d=%.3fms kernel=%.3fms d2h=%.3fms free=%.3fms maxError=%f\n",
+               exp, malloc_time.count(), cudaMalloc_ms, h2d_ms, kernel_ms, d2h_ms, free_time.count(), maxError);
+
+        csv << exp << "," << N << ","
+            << malloc_time.count() << ","
+            << cudaMalloc_ms << ","
+            << h2d_ms << ","
+            << kernel_ms << ","
+            << d2h_ms << ","
+            << free_time.count() << ","
+            << maxError << "\n";
+
+        cudaEventDestroy(startMalloc);
+        cudaEventDestroy(stopMalloc);
+        cudaEventDestroy(startH2D);
+        cudaEventDestroy(stopH2D);
+        cudaEventDestroy(startKernel);
+        cudaEventDestroy(stopKernel);
+        cudaEventDestroy(startD2H);
+        cudaEventDestroy(stopD2H);
+    }
+
+    csv.close();
+    return 0;
+}
+```
+
+And lets get some python code to actually plot this
+
+"please give me a python script for plotting this, make sure you either do the y-axis as log scale or used a stacked bar graph."
+
+```python
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Load the fine-grained CSV
+df = pd.read_csv("saxpy_microbench_log.csv")
+
+# Extract timing components
+components = ["MallocTime_ms", "CudaMallocTime_ms", "MemcpyH2DTime_ms", "KernelTime_ms", "MemcpyD2HTime_ms", "FreeTime_ms"]
+colors = ["#ff9999", "#66b3ff", "#99ff99", "#ffcc99", "#c2c2f0", "#ffb3e6"]
+
+# Stack values
+x = np.arange(len(df["log2_N"]))
+bottom = np.zeros(len(df))
+
+# Create the figure
+fig, ax = plt.subplots(figsize=(14, 7))
+
+# Stack each timing component
+for comp, color in zip(components, colors):
+    ax.bar(x, df[comp], bottom=bottom, label=comp.replace("_", " ").replace("ms", ""), color=color)
+    bottom += df[comp]
+
+# Labels and formatting
+ax.set_xlabel("log₂(N)")
+ax.set_ylabel("Time (ms) (log scale)")
+ax.set_title("SAXPY Fine-Grained Timing Breakdown (Stacked, Log Y-Axis)")
+ax.set_xticks(x)
+ax.set_xticklabels(df["log2_N"])
+ax.set_yscale('log')
+ax.legend(loc="upper left", fontsize=9)
+ax.grid(True, axis="y", linestyle="--", alpha=0.7)
+
+plt.tight_layout()
+plt.savefig("saxpy_finegrained_stacked_log.png", dpi=300)
+plt.show()
+```
+
+![final graph](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week4/ch13/saxpy_granular.png)
+
+Now that is what we want to see! We can now see in very clear granularity every operation that is going on and how much it is going
+to cost us to run it. This gives us very clear visualization that this is not free and that this is not cheap, and that real work
+has to be done to get these results. With this information we see that as N becomes smaller, the overhead cost of doing the GPU operations
+isn't worth it, and that we should be careful of what we offload to the GPU manually. You can adjust this code lower, and I found that 
+for operations of N=14 and less that the cost savings were no longer there for GPU run time.
+
+## Challenge 14 
+ 
 
 # Final Project
 
