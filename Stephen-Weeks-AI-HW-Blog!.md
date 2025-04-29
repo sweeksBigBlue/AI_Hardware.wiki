@@ -1310,7 +1310,7 @@ Input: 1 1 -> Output: 0.0248 (rounded: 0)
 ```
 So we can see that solving the XOR problem can be done with a simple MLP as we discussed in our class lecture.
 
-# Week 3
+# Week 3 Challenge
 
 ## Challenge 10
 
