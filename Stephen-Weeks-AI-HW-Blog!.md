@@ -2137,6 +2137,8 @@ for operations of N=14 and less that the cost savings were no longer there for G
 For this challenge we are going to be comparing the Fibonacci sequence and its results and CUDA. As this is a well known serial algorithm,
 it will be good to look at the results and how the differences could be measured and weighed.
 
+# Week 5
+
 # Final Project
 
 ## Challenge 9 (Final Project Challenge)
