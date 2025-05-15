@@ -2137,7 +2137,1106 @@ for operations of N=14 and less that the cost savings were no longer there for G
 For this challenge we are going to be comparing the Fibonacci sequence and its results and CUDA. As this is a well known serial algorithm,
 it will be good to look at the results and how the differences could be measured and weighed.
 
-# Week 5
+# Week 5 Challenges
+
+## Challenge 16
+
+For this challenge we wanted to create a SAXPY creation of MLP. To do this I gave the following screenshot prompt to ChatGPT to get a good result.
+I'm trying to be more and more verbose in my explanations and requests from the LLM to get as precise of a working point as I can to grow from this
+point.
+
+![First Question](https://github.com/user-attachments/assets/d84c4e70-837d-4606-87c7-576aaa22ed27)
+
+Which gave me this:
+
+```c++
+#include <iostream>
+#include <cstdlib>
+#include <cmath>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+
+__device__ float sigmoid(float x) {
+    return 1.0f / (1.0f + expf(-x));
+}
+
+__global__ void forward_pass_kernel(
+    float *input,
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *output
+) {
+    // Shared memory for hidden activations
+    __shared__ float hidden_activations[HIDDEN_NODES];
+
+    int tid = threadIdx.x;
+
+    // Calculate hidden activations
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i) {
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        }
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = sigmoid(sum);
+    }
+
+    __syncthreads();
+
+    // Output neuron computation (only one thread does this)
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i) {
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        }
+        sum += *bias_output;
+        *output = sigmoid(sum);
+    }
+}
+
+int main() {
+    float h_input[INPUT_NODES] = {0.5f, 0.1f, 0.3f, 0.9f};
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+    float h_output;
+
+    // Random init (replace with deterministic if needed)
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    float *d_input, *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output, *d_output;
+
+    cudaMalloc(&d_input, sizeof(float) * INPUT_NODES);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaMalloc(&d_output, sizeof(float));
+
+    cudaMemcpy(d_input, h_input, sizeof(float) * INPUT_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+
+    forward_pass_kernel<<<1, HIDDEN_NODES>>>(d_input, d_weights_input_hidden, d_bias_hidden,
+                                             d_weights_hidden_output, d_bias_output, d_output);
+
+    cudaMemcpy(&h_output, d_output, sizeof(float), cudaMemcpyDeviceToHost);
+
+    std::cout << "Output: " << h_output << std::endl;
+
+    cudaFree(d_input);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaFree(d_output);
+
+    return 0;
+}
+```
+
+This is nice, but we don't want a sigmoid activation function. Let's use an ReLU instead so that we can use a more realistic and simpler
+activation function. We want this code to be as compact as we can get it.
+
+"Lets use a ReLU function for our activation function"
+
+Which produced the following code snippet from ChatGPT
+
+```c++
+#include <iostream>
+#include <cstdlib>
+#include <cmath>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+
+// ReLU Activation Function
+__device__ float relu(float x) {
+    return x > 0.0f ? x : 0.0f;
+}
+
+// CUDA Kernel for Forward Pass with ReLU
+__global__ void forward_pass_kernel(
+    float *input,
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *output
+) {
+    __shared__ float hidden_activations[HIDDEN_NODES];
+    int tid = threadIdx.x;
+
+    // Compute Hidden Layer Neuron Activations
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i) {
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        }
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = relu(sum);
+    }
+
+    __syncthreads();
+
+    // Compute Output Neuron (Only one thread)
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i) {
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        }
+        sum += *bias_output;
+        *output = relu(sum);  // Optional: apply activation here, or leave linear
+    }
+}
+
+int main() {
+    float h_input[INPUT_NODES] = {0.5f, 0.1f, 0.3f, 0.9f};
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+    float h_output;
+
+    // Initialize weights and biases with random values
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    float *d_input, *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output, *d_output;
+
+    cudaMalloc(&d_input, sizeof(float) * INPUT_NODES);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaMalloc(&d_output, sizeof(float));
+
+    cudaMemcpy(d_input, h_input, sizeof(float) * INPUT_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+
+    forward_pass_kernel<<<1, HIDDEN_NODES>>>(d_input, d_weights_input_hidden, d_bias_hidden,
+                                             d_weights_hidden_output, d_bias_output, d_output);
+
+    cudaMemcpy(&h_output, d_output, sizeof(float), cudaMemcpyDeviceToHost);
+
+    std::cout << "Output: " << h_output << std::endl;
+
+    cudaFree(d_input);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaFree(d_output);
+
+    return 0;
+}
+```
+Now we have code which is great! But I am not an expert in this area, I am still learning and it would good to be able to understand the thing
+I am asking the system to build for me. Just running it without analysis won't help at all. So let us ask ChatGPT about this.
+
+"Explain this code to me please"
+
+This actually led to a really nice and detailed explanation of what the system does, giving us a clear understanding. It helped break down the major 
+parts and how it works. I would like to give some detailed screenshots of some of the key explanations that helped expand for me the knowledge of 
+this code. I will not share all as it was pretty detailed, but it is a great reminder to ask your model to explain things to you and verify it (I used
+Christofs notes to verify if I thought this was doing what I expected).
+
+![Forward Pass Kernel](https://github.com/user-attachments/assets/3d05f512-69ed-4816-96e7-9cfef2534aa4)
+![Hidden Layer Computation](https://github.com/user-attachments/assets/894b6414-adc8-4839-9356-a2b15f61d69c)
+![Simple Device Explanation](https://github.com/user-attachments/assets/565786d0-ef14-42e9-b78e-886c483e1fe5)
+
+This is great, but not code we want to push to the repo or actually run for our analysis. So lets ask for that instead!
+
+"Lets benchmark every single thing going on and the time it takes. I want it to be for everything like we did in the past, malloc time, data transfer, free time, kernel computation, and total computation time please."
+
+This query produced the following results (it seems that ChatGPT does have some memory of previous conversations we've had).
+
+```c++
+#include <iostream>
+#include <cstdlib>
+#include <cmath>
+#include <chrono>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+
+__device__ float relu(float x) {
+    return x > 0.0f ? x : 0.0f;
+}
+
+__global__ void forward_pass_kernel(
+    float *input,
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *output
+) {
+    __shared__ float hidden_activations[HIDDEN_NODES];
+    int tid = threadIdx.x;
+
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i) {
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        }
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = relu(sum);
+    }
+
+    __syncthreads();
+
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i) {
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        }
+        sum += *bias_output;
+        *output = relu(sum);
+    }
+}
+
+int main() {
+    using clock = std::chrono::high_resolution_clock;
+    auto total_start = clock::now();
+
+    float h_input[INPUT_NODES] = {0.5f, 0.1f, 0.3f, 0.9f};
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+    float h_output;
+
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    cudaEvent_t start, stop;
+    float malloc_ms = 0, h2d_ms = 0, kernel_ms = 0, d2h_ms = 0, free_ms = 0;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    float *d_input, *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output, *d_output;
+
+    // -------------------------- MALLOC -------------------------
+    cudaEventRecord(start);
+    cudaMalloc(&d_input, sizeof(float) * INPUT_NODES);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaMalloc(&d_output, sizeof(float));
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&malloc_ms, start, stop);
+
+    // ---------------------- H2D COPY ---------------------------
+    cudaEventRecord(start);
+    cudaMemcpy(d_input, h_input, sizeof(float) * INPUT_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&h2d_ms, start, stop);
+
+    // ---------------------- KERNEL -----------------------------
+    cudaEventRecord(start);
+    forward_pass_kernel<<<1, HIDDEN_NODES>>>(d_input, d_weights_input_hidden, d_bias_hidden,
+                                             d_weights_hidden_output, d_bias_output, d_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&kernel_ms, start, stop);
+
+    // ---------------------- D2H COPY ---------------------------
+    cudaEventRecord(start);
+    cudaMemcpy(&h_output, d_output, sizeof(float), cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&d2h_ms, start, stop);
+
+    // ---------------------- FREE -------------------------------
+    cudaEventRecord(start);
+    cudaFree(d_input);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaFree(d_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&free_ms, start, stop);
+
+    auto total_end = clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+
+    // ---------------------- REPORT -----------------------------
+    std::cout << "MLP Output: " << h_output << "\n\n";
+    std::cout << "==== Timing Breakdown (ms) ====\n";
+    std::cout << "Memory Allocation     : " << malloc_ms << " ms\n";
+    std::cout << "Host to Device Copy   : " << h2d_ms << " ms\n";
+    std::cout << "Kernel Execution      : " << kernel_ms << " ms\n";
+    std::cout << "Device to Host Copy   : " << d2h_ms << " ms\n";
+    std::cout << "Device Memory Free    : " << free_ms << " ms\n";
+    std::cout << "------------------------------\n";
+    std::cout << "Total Execution Time  : " << total_time << " ms\n";
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
+
+    return 0;
+}
+```
+So we now have CUDA code that can run and store our results, but we will want to graph this because visualizing data is what we are here for!
+
+"Yes lets log this and visualize as a stacked bar graph, make sure the y-axis is log please."
+
+This gave a response to how we could do it, but I wanted the full CUDA and python code to do what I needed. So another prompt to get the running
+code we want to be able to analyze the system and get the results (merely asking for the full code snippets) we now have code we can run!
+
+```c++
+#include <iostream>
+#include <cstdlib>
+#include <cmath>
+#include <chrono>
+#include <fstream>
+#include <iomanip>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+
+__device__ float relu(float x) {
+    return x > 0.0f ? x : 0.0f;
+}
+
+__global__ void forward_pass_kernel(
+    float *input,
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *output
+) {
+    __shared__ float hidden_activations[HIDDEN_NODES];
+    int tid = threadIdx.x;
+
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i) {
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        }
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = relu(sum);
+    }
+
+    __syncthreads();
+
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i) {
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        }
+        sum += *bias_output;
+        *output = relu(sum);
+    }
+}
+
+int main() {
+    using clock = std::chrono::high_resolution_clock;
+    auto total_start = clock::now();
+
+    float h_input[INPUT_NODES] = {0.5f, 0.1f, 0.3f, 0.9f};
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+    float h_output;
+
+    // Random weights/biases
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    cudaEvent_t start, stop;
+    float malloc_ms = 0, h2d_ms = 0, kernel_ms = 0, d2h_ms = 0, free_ms = 0;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    float *d_input, *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output, *d_output;
+
+    // ------------------ MALLOC ------------------
+    cudaEventRecord(start);
+    cudaMalloc(&d_input, sizeof(float) * INPUT_NODES);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaMalloc(&d_output, sizeof(float));
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&malloc_ms, start, stop);
+
+    // ------------------ H2D COPY ------------------
+    cudaEventRecord(start);
+    cudaMemcpy(d_input, h_input, sizeof(float) * INPUT_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&h2d_ms, start, stop);
+
+    // ------------------ KERNEL ------------------
+    cudaEventRecord(start);
+    forward_pass_kernel<<<1, HIDDEN_NODES>>>(d_input, d_weights_input_hidden, d_bias_hidden,
+                                             d_weights_hidden_output, d_bias_output, d_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&kernel_ms, start, stop);
+
+    // ------------------ D2H COPY ------------------
+    cudaEventRecord(start);
+    cudaMemcpy(&h_output, d_output, sizeof(float), cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&d2h_ms, start, stop);
+
+    // ------------------ FREE ------------------
+    cudaEventRecord(start);
+    cudaFree(d_input);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaFree(d_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&free_ms, start, stop);
+
+    auto total_end = clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+
+    // ------------------ OUTPUT ------------------
+    std::cout << "MLP Output: " << h_output << "\n\n";
+    std::cout << "==== Timing Breakdown (ms) ====\n";
+    std::cout << "Memory Allocation     : " << malloc_ms << " ms\n";
+    std::cout << "Host to Device Copy   : " << h2d_ms << " ms\n";
+    std::cout << "Kernel Execution      : " << kernel_ms << " ms\n";
+    std::cout << "Device to Host Copy   : " << d2h_ms << " ms\n";
+    std::cout << "Device Memory Free    : " << free_ms << " ms\n";
+    std::cout << "------------------------------\n";
+    std::cout << "Total Execution Time  : " << total_time << " ms\n";
+
+    // ------------------ CSV LOG ------------------
+    std::ofstream csv("mlp_timing_log.csv", std::ios::out);
+    csv << "Malloc,H2D,Kernel,D2H,Free,Total\n";
+    csv << std::fixed << std::setprecision(6)
+        << malloc_ms << ","
+        << h2d_ms << ","
+        << kernel_ms << ","
+        << d2h_ms << ","
+        << free_ms << ","
+        << total_time << "\n";
+    csv.close();
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
+
+    return 0;
+}
+```
+
+We have CUDA code that can now run and create a CSV. But a single run isn't going to do much for us, so what should we do with that instead? Well,
+lets run batches! This way when we do eventually get our plotter, we can then create data and information that will help us have a little less noise
+for how our SAXPY is doing.
+
+"Lets add batching and run this in batches"
+
+And this gave us the following results:
+
+```c++
+#include <iostream>
+#include <cstdlib>
+#include <cmath>
+#include <chrono>
+#include <fstream>
+#include <iomanip>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+#define BATCH_SIZE 16  // You can scale this up
+
+__device__ float relu(float x) {
+    return x > 0.0f ? x : 0.0f;
+}
+
+__global__ void forward_pass_kernel(
+    float *inputs,   // [BATCH_SIZE][INPUT_NODES]
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *outputs   // [BATCH_SIZE]
+) {
+    int batch_idx = blockIdx.x;
+    int tid = threadIdx.x;
+
+    __shared__ float hidden_activations[HIDDEN_NODES];
+
+    float *input = &inputs[batch_idx * INPUT_NODES];
+    float *output = &outputs[batch_idx];
+
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i) {
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        }
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = relu(sum);
+    }
+
+    __syncthreads();
+
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i) {
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        }
+        sum += *bias_output;
+        *output = relu(sum);
+    }
+}
+
+int main() {
+    using clock = std::chrono::high_resolution_clock;
+    auto total_start = clock::now();
+
+    float h_inputs[BATCH_SIZE * INPUT_NODES];
+    float h_outputs[BATCH_SIZE];
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+
+    for (int i = 0; i < BATCH_SIZE * INPUT_NODES; ++i)
+        h_inputs[i] = static_cast<float>(rand()) / RAND_MAX;
+
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    // CUDA timing
+    cudaEvent_t start, stop;
+    float malloc_ms = 0, h2d_ms = 0, kernel_ms = 0, d2h_ms = 0, free_ms = 0;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    float *d_inputs, *d_outputs;
+    float *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output;
+
+    // -------- MALLOC ----------
+    cudaEventRecord(start);
+    cudaMalloc(&d_inputs, sizeof(float) * INPUT_NODES * BATCH_SIZE);
+    cudaMalloc(&d_outputs, sizeof(float) * BATCH_SIZE);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&malloc_ms, start, stop);
+
+    // -------- HOST TO DEVICE ----------
+    cudaEventRecord(start);
+    cudaMemcpy(d_inputs, h_inputs, sizeof(float) * INPUT_NODES * BATCH_SIZE, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&h2d_ms, start, stop);
+
+    // -------- KERNEL ----------
+    cudaEventRecord(start);
+    forward_pass_kernel<<<BATCH_SIZE, HIDDEN_NODES>>>(
+        d_inputs, d_weights_input_hidden, d_bias_hidden,
+        d_weights_hidden_output, d_bias_output, d_outputs);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&kernel_ms, start, stop);
+
+    // -------- DEVICE TO HOST ----------
+    cudaEventRecord(start);
+    cudaMemcpy(h_outputs, d_outputs, sizeof(float) * BATCH_SIZE, cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&d2h_ms, start, stop);
+
+    // -------- FREE ----------
+    cudaEventRecord(start);
+    cudaFree(d_inputs);
+    cudaFree(d_outputs);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&free_ms, start, stop);
+
+    auto total_end = clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+
+    // -------- PRINT RESULTS ----------
+    std::cout << "MLP Output [first 5 values]: ";
+    for (int i = 0; i < std::min(5, BATCH_SIZE); ++i)
+        std::cout << h_outputs[i] << " ";
+    std::cout << "\n\n==== Timing Breakdown (ms) ====\n";
+    std::cout << "Memory Allocation     : " << malloc_ms << " ms\n";
+    std::cout << "Host to Device Copy   : " << h2d_ms << " ms\n";
+    std::cout << "Kernel Execution      : " << kernel_ms << " ms\n";
+    std::cout << "Device to Host Copy   : " << d2h_ms << " ms\n";
+    std::cout << "Device Memory Free    : " << free_ms << " ms\n";
+    std::cout << "------------------------------\n";
+    std::cout << "Total Execution Time  : " << total_time << " ms\n";
+
+    // -------- CSV OUTPUT ----------
+    std::ofstream csv("mlp_timing_log.csv", std::ios::out);
+    csv << "Batch,Malloc,H2D,Kernel,D2H,Free,Total\n";
+    csv << BATCH_SIZE << ","
+        << std::fixed << std::setprecision(6)
+        << malloc_ms << ","
+        << h2d_ms << ","
+        << kernel_ms << ","
+        << d2h_ms << ","
+        << free_ms << ","
+        << total_time << "\n";
+    csv.close();
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
+
+    return 0;
+}
+```
+
+Okay, this gives us batches to run for our CUDA code, so lets update our plotter now to plot this (my ChatGPT got rid of the discussion for the
+original plotter do to a memory issue so excuse the plotter now).
+
+"Lets add a plotter to this now so we can handle batches"
+
+```python
+import matplotlib.pyplot as plt
+import pandas as pd
+import numpy as np
+
+# Load timing log
+df = pd.read_csv("mlp_timing_log.csv")
+
+# Columns to stack (excluding total)
+timing_cols = ['Malloc', 'H2D', 'Kernel', 'D2H', 'Free']
+colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd']
+
+# Create base figure
+fig, ax = plt.subplots(figsize=(10, 6))
+
+batch_labels = df['Batch'].astype(str).tolist()
+bottom = np.zeros(len(df))
+
+# Plot each timing component as a layer
+for i, col in enumerate(timing_cols):
+    ax.bar(batch_labels, df[col], label=col, bottom=bottom, color=colors[i])
+    bottom += df[col]
+
+# Format
+ax.set_yscale('log')
+ax.set_xlabel("Batch Size")
+ax.set_ylabel("Time (ms, log scale)")
+ax.set_title("MLP CUDA Timing Breakdown by Batch Size (Stacked Log Bar)")
+ax.legend(title="Component", loc="upper left")
+plt.tight_layout()
+plt.savefig("mlp_batch_timing_plot.png")
+plt.show()
+```
+
+Okay, we have a plotter and CUDA code now! Lets run it and see what we get!
+
+![First Plot](https://github.com/user-attachments/assets/41356226-b52a-46a9-8e2e-9d7bdb523264)
+
+Oh boy! That isn't correct! So we show it to ChatGPT and say "This doesn't look correct."
+
+And behold, ChatGPT agrees. 
+![Response](https://github.com/user-attachments/assets/bedd506a-d951-4cc9-800a-4fa7a79c1726)
+
+ChatGPT offers 4 different solutions that can update and fix the issue we are seeing as we run our code. These are updating the batch size,
+running more batches, fixing the CSV by appending, and update the CSV. So lets do that!
+
+"Please update the CUDA code with these fixes"
+
+```c++
+#include <iostream>
+#include <fstream>
+#include <iomanip>
+#include <cstdlib>
+#include <cmath>
+#include <chrono>
+#include <sys/stat.h>
+
+#define INPUT_NODES 4
+#define HIDDEN_NODES 5
+#define OUTPUT_NODES 1
+#define BATCH_SIZE 16  // <== change this value for each run
+
+__device__ float relu(float x) {
+    return x > 0.0f ? x : 0.0f;
+}
+
+__global__ void forward_pass_kernel(
+    float *inputs,   // [BATCH_SIZE][INPUT_NODES]
+    float *weights_input_hidden,
+    float *bias_hidden,
+    float *weights_hidden_output,
+    float *bias_output,
+    float *outputs   // [BATCH_SIZE]
+) {
+    int batch_idx = blockIdx.x;
+    int tid = threadIdx.x;
+
+    __shared__ float hidden_activations[HIDDEN_NODES];
+
+    float *input = &inputs[batch_idx * INPUT_NODES];
+    float *output = &outputs[batch_idx];
+
+    if (tid < HIDDEN_NODES) {
+        float sum = 0.0f;
+        for (int i = 0; i < INPUT_NODES; ++i)
+            sum += input[i] * weights_input_hidden[tid * INPUT_NODES + i];
+        sum += bias_hidden[tid];
+        hidden_activations[tid] = relu(sum);
+    }
+
+    __syncthreads();
+
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < HIDDEN_NODES; ++i)
+            sum += hidden_activations[i] * weights_hidden_output[i];
+        sum += *bias_output;
+        *output = relu(sum);
+    }
+}
+
+bool file_exists(const std::string& name) {
+    struct stat buffer;
+    return (stat(name.c_str(), &buffer) == 0);
+}
+
+int main() {
+    using clock = std::chrono::high_resolution_clock;
+    auto total_start = clock::now();
+
+    float h_inputs[BATCH_SIZE * INPUT_NODES];
+    float h_outputs[BATCH_SIZE];
+    float h_weights_input_hidden[INPUT_NODES * HIDDEN_NODES];
+    float h_weights_hidden_output[HIDDEN_NODES];
+    float h_bias_hidden[HIDDEN_NODES];
+    float h_bias_output = 0.1f;
+
+    for (int i = 0; i < BATCH_SIZE * INPUT_NODES; ++i)
+        h_inputs[i] = static_cast<float>(rand()) / RAND_MAX;
+
+    for (int i = 0; i < INPUT_NODES * HIDDEN_NODES; ++i)
+        h_weights_input_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    for (int i = 0; i < HIDDEN_NODES; ++i) {
+        h_weights_hidden_output[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+        h_bias_hidden[i] = static_cast<float>(rand()) / RAND_MAX - 0.5f;
+    }
+
+    cudaEvent_t start, stop;
+    float malloc_ms = 0, h2d_ms = 0, kernel_ms = 0, d2h_ms = 0, free_ms = 0;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+
+    float *d_inputs, *d_outputs;
+    float *d_weights_input_hidden, *d_weights_hidden_output;
+    float *d_bias_hidden, *d_bias_output;
+
+    // -------- MALLOC ----------
+    cudaEventRecord(start);
+    cudaMalloc(&d_inputs, sizeof(float) * INPUT_NODES * BATCH_SIZE);
+    cudaMalloc(&d_outputs, sizeof(float) * BATCH_SIZE);
+    cudaMalloc(&d_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES);
+    cudaMalloc(&d_weights_hidden_output, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_hidden, sizeof(float) * HIDDEN_NODES);
+    cudaMalloc(&d_bias_output, sizeof(float));
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&malloc_ms, start, stop);
+
+    // -------- HOST TO DEVICE ----------
+    cudaEventRecord(start);
+    cudaMemcpy(d_inputs, h_inputs, sizeof(float) * INPUT_NODES * BATCH_SIZE, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_input_hidden, h_weights_input_hidden, sizeof(float) * INPUT_NODES * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_weights_hidden_output, h_weights_hidden_output, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_hidden, h_bias_hidden, sizeof(float) * HIDDEN_NODES, cudaMemcpyHostToDevice);
+    cudaMemcpy(d_bias_output, &h_bias_output, sizeof(float), cudaMemcpyHostToDevice);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&h2d_ms, start, stop);
+
+    // -------- KERNEL ----------
+    cudaEventRecord(start);
+    forward_pass_kernel<<<BATCH_SIZE, HIDDEN_NODES>>>(
+        d_inputs, d_weights_input_hidden, d_bias_hidden,
+        d_weights_hidden_output, d_bias_output, d_outputs);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&kernel_ms, start, stop);
+
+    // -------- DEVICE TO HOST ----------
+    cudaEventRecord(start);
+    cudaMemcpy(h_outputs, d_outputs, sizeof(float) * BATCH_SIZE, cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&d2h_ms, start, stop);
+
+    // -------- FREE ----------
+    cudaEventRecord(start);
+    cudaFree(d_inputs);
+    cudaFree(d_outputs);
+    cudaFree(d_weights_input_hidden);
+    cudaFree(d_weights_hidden_output);
+    cudaFree(d_bias_hidden);
+    cudaFree(d_bias_output);
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    cudaEventElapsedTime(&free_ms, start, stop);
+
+    auto total_end = clock::now();
+    double total_time = std::chrono::duration<double, std::milli>(total_end - total_start).count();
+
+    std::cout << "MLP Output [first 5 values]: ";
+    for (int i = 0; i < std::min(5, BATCH_SIZE); ++i)
+        std::cout << h_outputs[i] << " ";
+    std::cout << "\n\n==== Timing Breakdown (ms) ====\n";
+    std::cout << "Memory Allocation     : " << malloc_ms << " ms\n";
+    std::cout << "Host to Device Copy   : " << h2d_ms << " ms\n";
+    std::cout << "Kernel Execution      : " << kernel_ms << " ms\n";
+    std::cout << "Device to Host Copy   : " << d2h_ms << " ms\n";
+    std::cout << "Device Memory Free    : " << free_ms << " ms\n";
+    std::cout << "------------------------------\n";
+    std::cout << "Total Execution Time  : " << total_time << " ms\n";
+
+    // -------- CSV APPEND ----------
+    std::string filename = "mlp_timing_log.csv";
+    bool exists = file_exists(filename);
+
+    std::ofstream csv(filename, std::ios::app);
+    if (!exists) {
+        csv << "Batch,Malloc,H2D,Kernel,D2H,Free,Total\n";
+    }
+    csv << BATCH_SIZE << ","
+        << std::fixed << std::setprecision(6)
+        << malloc_ms << ","
+        << h2d_ms << ","
+        << kernel_ms << ","
+        << d2h_ms << ","
+        << free_ms << ","
+        << total_time << "\n";
+    csv.close();
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
+
+    return 0;
+}
+```
+
+Okay, we have our updated CUDA code for our SAXPY but we don't want to run this a bunch of times so lets ask it for a bash script to do this
+for us.
+
+"Yes give me a bash script to do this too please"
+
+Here is the bash script it gave us. I edited some values myself just based on the file names I was using compared to the LLM, but otherwise the
+bones are accurate to what I was trying to do.
+
+```bash
+#!/bin/bash
+
+# Batch sizes to test
+BATCH_SIZES=(1 2 4 8 16 32 64)
+
+# Path to source file
+BASE_SRC="mlp_cuda_batched.cu"
+TMP_SRC="mlp_tmp.cu"
+EXE="mlp_cuda_batched"
+
+# Clean old CSV
+CSV="mlp_timing_log.csv"
+rm -f "$CSV"
+
+# Extract fixed parts of source code
+PRE_DEFINE=$(awk '!/#define BATCH_SIZE/{print}' "$BASE_SRC")
+POST_DEFINE=$(awk '/#define BATCH_SIZE/{getline; while(getline) print}' "$BASE_SRC")
+
+# Loop over each batch size
+for B in "${BATCH_SIZES[@]}"; do
+    echo "Running for BATCH_SIZE=$B..."
+
+    # Create temporary source with new batch size
+    echo "$PRE_DEFINE" > "$TMP_SRC"
+    echo "#define BATCH_SIZE $B" >> "$TMP_SRC"
+    echo "$POST_DEFINE" >> "$TMP_SRC"
+
+    # Compile and run
+    nvcc -o "$EXE" "$TMP_SRC"
+    ./"$EXE"
+done
+
+# Cleanup
+rm -f "$TMP_SRC" "$EXE"
+
+echo "Benchmarking complete. Results saved in $CSV"
+```
+
+But as we saw in other challenges I need a specific architecture to the bash script to run correctly on my machine. So we need to make sure
+that it knows this.
+
+"update the bash code to include the architecture sm\_75 please"
+
+```bash
+#!/bin/bash
+
+# Batch sizes to test
+BATCH_SIZES=(1 2 4 8 16 32 64)
+
+# Path to source file
+BASE_SRC="mlp_cuda_batched.cu"
+TMP_SRC="mlp_tmp.cu"
+EXE="mlp_cuda_batched"
+
+# Clean previous CSV output
+CSV="mlp_timing_log.csv"
+rm -f "$CSV"
+
+# Extract code sections before and after the #define BATCH_SIZE
+PRE_DEFINE=$(awk '!/#define BATCH_SIZE/{print}' "$BASE_SRC")
+POST_DEFINE=$(awk '/#define BATCH_SIZE/{getline; while(getline) print}' "$BASE_SRC")
+
+# Loop over all batch sizes
+for B in "${BATCH_SIZES[@]}"; do
+    echo "Running for BATCH_SIZE=$B..."
+
+    # Create modified temp source file
+    echo "$PRE_DEFINE" > "$TMP_SRC"
+    echo "#define BATCH_SIZE $B" >> "$TMP_SRC"
+    echo "$POST_DEFINE" >> "$TMP_SRC"
+
+    # Compile for architecture sm_75
+    nvcc -o "$EXE" "$TMP_SRC" -gencode arch=compute_75,code=sm_75
+
+    # Run the executable
+    ./"$EXE"
+done
+
+# Cleanup
+rm -f "$TMP_SRC" "$EXE"
+
+echo "✅ Benchmarking complete. Results saved in $CSV"
+```
+
+Again I adjusted some file names to handle the differences between my naming scheme and now lets go run this!
+And it didn't work! Turns out I had forgot to fully edit some file names! So if you are doing this, in the future it is good to let the LLM know
+exactly how you are naming your scripts OR to keep updating your script names similar to that to the LLM. Lets run it again after fixing my naming errors!
+
+And we get this:
+![Bash Error](https://github.com/user-attachments/assets/2d158f8d-7260-41af-ab76-02c3e62749dd)
+
+So we show the error screenshot to the LLM and ask for a the fix. It turns out the batch size was incorrect so we get a new bash script that writes
+it correctly to our CUDA code
+
+```bash
+#!/bin/bash
+
+# Batch sizes to test
+BATCH_SIZES=(1 2 4 8 16 32 64)
+
+# CUDA source and output files
+SRC="mlp_cuda_batched.cu"
+EXE="mlp_cuda_batched"
+CSV="mlp_timing_log.csv"
+
+# Clean CSV file
+rm -f "$CSV"
+
+# Loop through batch sizes
+for B in "${BATCH_SIZES[@]}"; do
+    echo "Running for BATCH_SIZE=$B..."
+
+    # Replace BATCH_SIZE in the CUDA file using sed
+    sed "s/^#define BATCH_SIZE .*/#define BATCH_SIZE $B/" "$SRC" > tmp_$SRC
+
+    # Compile with target GPU architecture (e.g., Turing sm_75)
+    nvcc -o "$EXE" "tmp_$SRC" -gencode arch=compute_75,code=sm_75
+
+    # Run the compiled binary
+    ./"$EXE"
+done
+
+# Clean up
+rm -f tmp_$SRC "$EXE"
+
+echo "✅ Benchmarking complete. Results in $CSV"
+```
+
+And we get the graph we expect!
+
+![CUDA MLP BATCH](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week5/ch16/mlp_cuda_batch.png)
+
+I did do some editing and my repo only has the now expected working code but we did it! Let us repeat it now for Python!
+
+"Awesome! That worked. Now, lets repeat our CUDA code with PyTorch!"
+
 
 # Final Project
 
