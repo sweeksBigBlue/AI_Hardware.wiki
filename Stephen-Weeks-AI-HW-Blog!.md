@@ -3237,6 +3237,305 @@ I did do some editing and my repo only has the now expected working code but we 
 
 "Awesome! That worked. Now, lets repeat our CUDA code with PyTorch!"
 
+Following the same output as before it gave us a python script to do the same work we just did in CUDA! But it didn't give us a plotter! We will need to fix that. And lets actually get two scripts, one to plot the python results and one to plot the comparison of the two, because we always need two
+different data visualization formats!
+
+"Write me a plotter script to plot just the PyTorch and a second script to plot the difference in total time between the two please (the second one can be a simple line graph)"
+
+And wala! We now have a python SAXPY with PyTorch and plotters to help us look at it individually and comparison of our results!
+
+```python
+import torch
+import torch.nn as nn
+import time
+import csv
+import os
+
+# Device config
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# MLP structure
+INPUT_NODES = 4
+HIDDEN_NODES = 5
+OUTPUT_NODES = 1
+
+# Batch sizes to test
+BATCH_SIZES = [1, 2, 4, 8, 16, 32, 64]
+
+# Output CSV file
+CSV_FILE = "mlp_timing_log_pytorch.csv"
+write_header = not os.path.exists(CSV_FILE)
+
+# Simple Feedforward MLP Model
+class MLP(nn.Module):
+    def __init__(self):
+        super(MLP, self).__init__()
+        self.fc1 = nn.Linear(INPUT_NODES, HIDDEN_NODES)
+        self.relu = nn.ReLU()
+        self.fc2 = nn.Linear(HIDDEN_NODES, OUTPUT_NODES)
+
+    def forward(self, x):
+        out = self.fc1(x)
+        out = self.relu(out)
+        out = self.fc2(out)
+        return out
+
+# Benchmark loop
+with open(CSV_FILE, 'a', newline='') as f:
+    writer = csv.writer(f)
+    if write_header:
+        writer.writerow(["Batch", "Init", "H2D", "Forward", "D2H", "Total"])
+
+    for batch_size in BATCH_SIZES:
+        print(f"Running for batch size {batch_size}...")
+
+        # Init model + inputs
+        t0 = time.time()
+        model = MLP().to(device)
+        x_cpu = torch.rand(batch_size, INPUT_NODES)
+        t1 = time.time()
+
+        # Move to device
+        x_gpu = x_cpu.to(device)
+        t2 = time.time()
+
+        # Forward pass
+        with torch.no_grad():
+            y_gpu = model(x_gpu)
+        t3 = time.time()
+
+        # Move output back to host
+        y_cpu = y_gpu.cpu()
+        t4 = time.time()
+
+        t_init = (t1 - t0) * 1000
+        t_h2d  = (t2 - t1) * 1000
+        t_fwd  = (t3 - t2) * 1000
+        t_d2h  = (t4 - t3) * 1000
+        t_total = (t4 - t0) * 1000
+
+        writer.writerow([batch_size, t_init, t_h2d, t_fwd, t_d2h, t_total])
+
+        print(f"Output [first 5]: {y_cpu[:5].squeeze().tolist()}")
+        print(f"Init: {t_init:.4f} ms, H2D: {t_h2d:.4f} ms, Forward: {t_fwd:.4f} ms, D2H: {t_d2h:.4f} ms, Total: {t_total:.4f} ms\n")
+```
+
+```python
+import matplotlib.pyplot as plt
+import pandas as pd
+import numpy as np
+
+# Load PyTorch CSV log
+df = pd.read_csv("mlp_timing_log_pytorch.csv")
+
+# Components to visualize
+components = ['Init', 'H2D', 'Forward', 'D2H']
+colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728']
+
+batch_labels = df['Batch'].astype(str).tolist()
+bottom = np.zeros(len(df))
+
+fig, ax = plt.subplots(figsize=(10, 6))
+
+for i, comp in enumerate(components):
+    ax.bar(batch_labels, df[comp], label=comp, bottom=bottom, color=colors[i])
+    bottom += df[comp]
+
+ax.set_yscale('log')
+ax.set_xlabel("Batch Size")
+ax.set_ylabel("Time (ms, log scale)")
+ax.set_title("PyTorch MLP Timing Breakdown (Stacked Log Bar)")
+ax.legend(title="Component", loc="upper left")
+plt.tight_layout()
+plt.savefig("pytorch_stacked_timing.png")
+plt.show()
+```
+
+```python
+import matplotlib.pyplot as plt
+import pandas as pd
+
+# Load both logs
+df_cuda = pd.read_csv("mlp_timing_log.csv")
+df_torch = pd.read_csv("mlp_timing_log_pytorch.csv")
+
+# Merge on batch size (ensure sort for safety)
+df_cuda = df_cuda.sort_values('Batch')
+df_torch = df_torch.sort_values('Batch')
+
+assert list(df_cuda['Batch']) == list(df_torch['Batch']), "Mismatch in batch sizes"
+
+batch_sizes = df_cuda['Batch'].tolist()
+delta = df_cuda['Total'] - df_torch['Total']
+
+# Plot
+plt.figure(figsize=(10, 5))
+plt.plot(batch_sizes, delta, marker='o', linestyle='-', color='purple', label="CUDA - PyTorch (Total Time)")
+plt.axhline(0, color='gray', linestyle='--', linewidth=0.5)
+plt.xlabel("Batch Size")
+plt.ylabel("Δ Time (ms)")
+plt.title("Difference in Total Inference Time: CUDA vs PyTorch")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.savefig("cuda_vs_pytorch_delta.png")
+plt.show()
+```
+
+Well lets see the results for the PyTorch plotter that we got.
+
+![PyTorch SAXPY](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week5/ch16/pytorch_mlp.png)
+
+That looks good and somewhat like we would expect. For lower batch numbers Python does a bad job of exploiting parallelism (as we'd expect) but as our
+batch size grows we get better and better results and much better than the CUDA. Could we improve this? Most definitely. Can I improve this? Probably
+not. With what we have seen from the challenges so far and what I've learned, I get the most out of my LLM when I really understand the topic. Something
+like optimization is going to be much stronger with a strong background. So I'm going to skip that part for now. Lets see what the other plotter gave us!
+
+![First PyTorch v Cuda](https://github.com/user-attachments/assets/a5089149-ddf7-43bd-bfdf-978d566fcec9)
+
+Oh that is bad! And not what we should really expect to see! Okay, so lets give the image to ChatGPT and figure this out.
+
+"\[media pointer="file-service://file-1RQg6ormD9UzG2pwi786fG"]
+I don't really see a difference between the two, this seems wrong"
+
+Our plotter shows PyTorch as slower, which is not really what our graph showed (well kind of) but doesn't seem correct. ChatGPT agrees as this seems off
+and not exactly the results we should expect. So lets fix it somehow. ChatGPT suggest that our issue is we are not using the CUDA forward timing and
+offers a fix, so lets take that. After asking for ChatGPT to fix that for us we get this:
+
+```python
+import torch
+import torch.nn as nn
+import time
+import csv
+import os
+
+# Device config
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# MLP structure
+INPUT_NODES = 4
+HIDDEN_NODES = 5
+OUTPUT_NODES = 1
+
+# Batch sizes to test
+BATCH_SIZES = [1, 2, 4, 8, 16, 32, 64]
+
+# Output CSV
+CSV_FILE = "mlp_timing_log_pytorch.csv"
+write_header = not os.path.exists(CSV_FILE)
+
+# MLP Model
+class MLP(nn.Module):
+    def __init__(self):
+        super(MLP, self).__init__()
+        self.fc1 = nn.Linear(INPUT_NODES, HIDDEN_NODES)
+        self.relu = nn.ReLU()
+        self.fc2 = nn.Linear(HIDDEN_NODES, OUTPUT_NODES)
+
+    def forward(self, x):
+        out = self.fc1(x)
+        out = self.relu(out)
+        out = self.fc2(out)
+        return out
+
+# Run benchmarks
+with open(CSV_FILE, 'a', newline='') as f:
+    writer = csv.writer(f)
+    if write_header:
+        writer.writerow(["Batch", "Init", "H2D", "Forward", "D2H", "Total"])
+
+    for batch_size in BATCH_SIZES:
+        print(f"Running for batch size {batch_size}...")
+
+        # --- Initialization time (CPU)
+        t0 = time.time()
+        model = MLP().to(device)
+        x_cpu = torch.rand(batch_size, INPUT_NODES)
+        t1 = time.time()
+
+        # --- Host to Device
+        x_gpu = x_cpu.to(device)
+        t2 = time.time()
+
+        # --- Forward pass (GPU event timing)
+        starter = torch.cuda.Event(enable_timing=True)
+        ender = torch.cuda.Event(enable_timing=True)
+        starter.record()
+        with torch.no_grad():
+            y_gpu = model(x_gpu)
+        ender.record()
+        torch.cuda.synchronize()
+        t_fwd = starter.elapsed_time(ender)  # ms
+
+        # --- Device to Host
+        t3 = time.time()
+        y_cpu = y_gpu.cpu()
+        t4 = time.time()
+
+        # --- Host-side timings
+        t_init = (t1 - t0) * 1000
+        t_h2d  = (t2 - t1) * 1000
+        t_d2h  = (t4 - t3) * 1000
+        t_total = (t4 - t0) * 1000
+
+        # --- CSV logging
+        writer.writerow([batch_size, t_init, t_h2d, t_fwd, t_d2h, t_total])
+
+        # --- Console output
+        print(f"Output [first 5]: {y_cpu[:5].squeeze().tolist()}")
+        print(f"Init: {t_init:.4f} ms, H2D: {t_h2d:.4f} ms, Forward: {t_fwd:.4f} ms, D2H: {t_d2h:.4f} ms, Total: {t_total:.4f} ms\n")
+```
+
+Great! Let us run it and compare results!
+
+![2nd Pytorch vs CUDA](https://github.com/user-attachments/assets/9e546a75-07fd-448c-af97-15e31ca9deec)
+
+That isn't what I want either, I want a comparison of two different points to be able to compare against. So I tell ChatGPT that what I am really looking
+for is two plot points of comparison to see what the difference looks like, I would like to be able to compare that across points to get better
+information on the difference so we need a new plotter. ChatGPT gives us the following with the graph!
+
+```python
+import matplotlib.pyplot as plt
+import pandas as pd
+
+# Load both timing logs
+df_cuda = pd.read_csv("mlp_timing_log.csv")
+df_torch = pd.read_csv("mlp_timing_log_pytorch.csv")
+
+# Ensure batch sizes match
+df_cuda = df_cuda.sort_values("Batch")
+df_torch = df_torch.sort_values("Batch")
+assert list(df_cuda["Batch"]) == list(df_torch["Batch"]), "Batch sizes do not match."
+
+batch_sizes = df_cuda["Batch"].tolist()
+total_cuda = df_cuda["Total"].tolist()
+total_torch = df_torch["Total"].tolist()
+
+# Plot total runtimes
+plt.figure(figsize=(10, 6))
+plt.plot(batch_sizes, total_cuda, marker='o', linestyle='-', color='blue', label="CUDA Total Time")
+plt.plot(batch_sizes, total_torch, marker='s', linestyle='--', color='orange', label="PyTorch Total Time")
+
+# Labels and legend
+plt.xlabel("Batch Size")
+plt.ylabel("Total Time (ms)")
+plt.title("Total Inference Time vs Batch Size (CUDA vs PyTorch)")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.savefig("cuda_vs_pytorch_total_runtime.png")
+plt.show()
+```
+
+![final Pytorch vs Cuda](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/code/week5/ch16/cuda_pytorch_plot.png)
+
+This looks like what I want! The scale is difficult and I'm not sure if I want to do a log axis. I could probably but that seems clunky. So for now
+we will let this sit as is. But we need to consider this in the future. Now we see results I'd expect, that our CUDA is outperformed by the much more
+diligent PyTorch code. Again, I don't think I can make this better, as I had to have my LLM explain it to me. I find the LLM is best at speeding up when
+you really know your material. So it is interesting to look at, but for really good work I'd need to think about this more deeply.
+
+
+
 
 # Final Project
 
