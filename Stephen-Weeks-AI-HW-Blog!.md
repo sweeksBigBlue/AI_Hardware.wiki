@@ -3534,7 +3534,7 @@ we will let this sit as is. But we need to consider this in the future. Now we s
 diligent PyTorch code. Again, I don't think I can make this better, as I had to have my LLM explain it to me. I find the LLM is best at speeding up when
 you really know your material. So it is interesting to look at, but for really good work I'd need to think about this more deeply.
 
-# Week 7
+# Week 7 challenges
 
 ## Challenge 22
 
