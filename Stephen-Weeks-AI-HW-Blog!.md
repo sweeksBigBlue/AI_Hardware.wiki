@@ -3534,6 +3534,103 @@ we will let this sit as is. But we need to consider this in the future. Now we s
 diligent PyTorch code. Again, I don't think I can make this better, as I had to have my LLM explain it to me. I find the LLM is best at speeding up when
 you really know your material. So it is interesting to look at, but for really good work I'd need to think about this more deeply.
 
+# Week 7
+
+## Challenge 22
+
+For this week we discussed the following [paper](https://www.nature.com/articles/s41586-024-08253-8) dealing with the future and challenges of 
+Neuromorphic computing. For this blog I plan to discuss some questions that were given to us by Professor Christof. Before I jump into these questions
+I would like to quickly discuss my take aways from the paper and what I believe the crux of the paper is.
+
+### Paper Observations
+
+For this paper I would say my biggest take away is that it is an excellent survey into where Neuromorphic computing is, where it wants to go, and what
+the challenges will be to get there. This overview gives a good jumping off point of what is being used, what are the problems being faced, and where
+the current research is going and what is needed to move to a viable product. This would allow someone unfamiliar (like myself) with the topic to have
+a good jumping off points to go get more information on Neuromorphic computing and its applications/uses. I would not say this paper is overly technical
+and not too wordy. You can quickly get ideas of the paper and it does a good job of simplifying the language for people not in the AI field.
+
+The crux of this paper, for me, was how do we make Neuromorphic computing a real product with scaled interaction and its HW/SW interface. It seems the
+authors here are focusing greatly on how they can make profits off this form of computing and advance it forward through the private sector. From the 
+descriptions of the paper I don't take it being there yet, and think this might be a bit "cart before the horse" style reporting. Could it be feasible?
+Sure. Should that be our current focus? I question it, and believe that we need better investigation. I'm not even fully sold by this paper that 
+Neuromorphic computing fits into the current CMOS/Digital worlds paradigm. With all that said, let's move onto some more interesting questions that this
+paper gives rise to!
+
+(1) What challenge is the most important in the field and how can overcoming it change the field as we know it today?
+
+I believe there are two answers for this. In terms of CMOS and modern computing I believe the big issue we must consider is resource aware computing as
+I don't really see a path forward that isn't mixed-signal and requires quite intelligent systems to maneuver a fairly complex heterogenous structure that
+needs resources to be maximized for its usage. In terms of beyond CMOS, I think reconfigurability will be the path forward. Having a "compute" system
+that can reform itself based on the resource needs of the user will be how we are able to adapt so that we can remove those resources altogether
+when unnecessary for a processing path.
+
+If we can overcome these challenges I see our paradigm of computing completely changing. In the first case we will now have the capability for a 
+compute platform to dynamically (more so than it does now) respond to the outside world. We will prioritize resources and processes as needed and based
+on the overhead we can allow. This will make small scale (non-server) neuromorphic computing possible and expand us into the realm of robotics that
+seems to be our real goal of AI computing. For the later, a reconfigurable system in a non-CMOS world would look like a real brain. It would allow us to
+adaptively reconfigure to the needs of the process, so maybe we do not need the full neurological complexities of the human brain but instead subsets of
+it that we can form based on the computing needs at the time (images, text, data, audio, etc) and allow us to create a single chip that has a large
+amount of uses outside of the current single solutions this blog addresses (NeRF in my case).
+
+(2) What specific technological or algorithmic breakthrough might trigger such a moment for neuromorphic computing? 
+    What applications would become feasible with such a breakthrough?
+
+I don't think there is a single algorithm that would breakthrough and trigger a movement in neuromorphic computing. If there was one I think it would
+be related to SLAM or some other robotics algorithm that allowed robotics (does not have to be the Sci-fi version) to be more power and compute efficient
+in their task (think assembly line or military applications). I think instead this will be a technological breakthrough, specifically in the device and
+manufacturing domain. I don't see something like a GPU with mass parallelism to be exploited or a CMOS application that really solves this problem.
+Instead, I see a certain device beyond CMOS that becomes capable and within scale of mass manufacturing to make neuromorphic compute possible. Similar
+to the digital world being born from the manufacturing and chemical evolution to make transistors possible, I bet there is something beyond CMOS that
+has shown promises in academia (graphite computing for example) that isn't currently possible with our modern manufacturing tools. Once those 3 meet
+then I predict that this will lead to the explosion. I also don't see this happening in the USA but rather China or Singapore where advanced research is
+going on and those countries are trying hard to move beyond CMOS technology.
+
+I believe the application that would be most feasible and most interesting would be in the realm of robotics. This would allow us to greatly speed up
+SLAM algorithms and others that would allow robotics to do work on manufacturing lines, in mines, and maybe even under water welders that could be
+autonomous (unlikely) or human supervised with much more efficiency and lower cost. By driving down these costs we could make it possible for
+greater robotics research that current algorithms for AI are just not feasible in a CMOS world.
+
+(3) Come up with a proposal to address the gap between neuromorphic hardware and AI software that would allow for interoperability between different
+architectures. 
+
+So this question is extremely hard to address. I won't pretend to be an expert in this field or AI as a whole and therefore I believe my answer will
+have many gaps in it that do not allow for me to answer this well, but will try my best. For this difference I think we need to start at the driver
+level and come up with a common framework. Neuromorphic computing, now and in the future, does not look like traditional compute. There is no "C" for
+neuromorphics. So how do we address that? Well, for the near term we can standardize a digital interface with clear protocol procedures and use C to
+map those drivers to the correct "assembly". This means compilers and heavy compiler work. This means we need a standardized interface or a pseudo one
+like the SPI protocol. What is the bus procedure for transferring data? Does it have a clock or used async handshaking? Will that data transfer be on a single line with a clock (one wire protocol) or will it be similar to I2C? Could it be a bus system like AXI4? How do we differentiate between a command and data? How will the command be forwarded back with data once processing is done?
+
+Once the above questions are clarified, we can come up with a driver that can transfer data between our controller and the custom chip logic. I for one
+would propose a bus system where packets are tagged and sent asynchronously. I would use an async handshake to maintain brain information and instead
+response packets can have acks and time stamps. This means we would need a buffer to maintain this throughput and could have a back out timer. We can
+code all of this in the driver, and even have a translation layer to a RISC-like assembly that our C-compiler can handle (I'd choose Clang).
+
+Once we have established our driver code and compiler front/backends we can now create python C-libraries that wrap function calls around those driver
+calls. Once we have those we can abstract that further with HAL libraries that call into those until we have built an entire python library framework,
+lets call it NeuroCython, and we now have a full chain of software logic.
+
+How about platforms? Well, we would need to standardize the digital interface. This means we would be shutting out purely analog solutions, but fully
+digital and mixed-signal would use the agreed upon assembly/C for the CPU/controller that is embedded into the chip that talks to the custom hardware.
+Thus platform suppliers would only need to make sure that the digital controller interface was the same across the board, but the custom computing chips
+could be the same, so long as data is presented from and to the controller was similar. This is probably a naive approach in the world of cold hard
+capitalism, but is the solution I would propose to meet this gap in a CMOS world where digital computation reigns supreme.
+
+(4) What unique metrics would you propose for evaluating neuromorphic systems that go beyond traditional performance measures like accuracy or throughput? How would you standardize these across diverse neuromorphic architectures?
+
+I don't think we can have an answer for this question with the current trends. No one seems to agree on what Neuromorphic computing is, what should
+matter, and how it should operate. Throughput still seems like the best measurement tool to me, but one thing to consider would be how long it takes
+synthesizable data from sensors (as I've said I think robotics is the key here) to the actual computation array. Another possibility is computation
+per neuron (CPN) that could calculate the work done per-neuron in a chip. It might be unwise for neurons to do too much or too little computation. We
+may also want to consider signal density in the system, how much entropy it can handle, and how it deals with sparsity. All ideas, but none are practical
+measurements that we can do today. To standardize ANYTHING across the Neuromorphic Compute landscape would require custom hardware with custom software 
+(see the points in question 3). This would require real intuition in what kind of problems are these circuits are trying to solve, and how to generalize
+them to electrical stimuli. What I mean by this is that whether you are processing audio, images, or test it all is eventually prescribed to simple or
+some form of electrical pulses. Is there a generalizable pattern that is true in all Neuromorphic Computing that we can take advantage of and create a
+generalizable test bench of pulses to mimic this? How could we measure these? That, personally, does not seem answerable with the current way we are
+building these chips today.
+
+(5) How might the convergence of emerging memory technologies (like memristors or phase-change memory) with neuromorphic principles lead to new computational capabilities not possible with traditional von Neumann architectures? What specific research directions seem most promising?
 
 
 
