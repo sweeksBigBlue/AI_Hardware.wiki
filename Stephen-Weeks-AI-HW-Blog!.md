@@ -3534,7 +3534,7 @@ we will let this sit as is. But we need to consider this in the future. Now we s
 diligent PyTorch code. Again, I don't think I can make this better, as I had to have my LLM explain it to me. I find the LLM is best at speeding up when
 you really know your material. So it is interesting to look at, but for really good work I'd need to think about this more deeply.
 
-# Week 7 challenges
+# Week 7 Challenges
 
 ## Challenge 22
 
@@ -3632,7 +3632,19 @@ building these chips today.
 
 (5) How might the convergence of emerging memory technologies (like memristors or phase-change memory) with neuromorphic principles lead to new computational capabilities not possible with traditional von Neumann architectures? What specific research directions seem most promising?
 
+I believe the convergence of memory technologies and neuromorphic principles could lead to a large elimination of memory redundancy of current
+von Neumann computing. We would be able to have in memory capability and instead send spikes or simple bus transactions to memory to allow for
+computation that does not require large memory management and movement. In fact, in these systems I believe memory movement would be held exclusively
+for non-linear (in current technology) calculations. Meaning more and more can be done at the cache level with very little interference with memory
+removing some of the complexity of memory controllers (or outright elimination of them) and memory hierarchies. This may also allow us to move forward
+with better algorithms and focus less on the hassle of optimizing for memory and space complexity in the algorithms we choose and design.
 
+I said it above but I'll reiterate here that I see this as a material science and device physics problem. I think sparsity and other computation is
+promising, but I struggle to see a world where revision of our understanding of computing doesn't come into play. This also means a close examination
+on what hardware is, what software is, and what we really mean by computing. Can we create new material and devices? Can we manufacture them? Can we
+program those devices? What can we do with those based on traditional algorithms? How would the I/O work? I think this is where we will see
+Neuromorphic Computing come into its own. It is still important we do SW/HW co-design and think about the future, but how we move forward with computing
+and how that looks, to me, will determine what the future of Neuromorphic Computing is.
 
 # Final Project
 
