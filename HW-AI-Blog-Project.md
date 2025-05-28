@@ -43,213 +43,26 @@ pick out some key points. The reason for this question is because we want to get
 provide for us, so we would like to understand the basics of the algorithm and its workings as quickly as possible. So here is what it responded
 with:
 
-```text
-"NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis" introduces a novel method for synthesizing photorealistic novel views of complex scenes by representing them as continuous volumetric functions, termed Neural Radiance Fields (NeRF). This approach utilizes a fully-connected deep neural network to model the volumetric scene function, enabling the rendering of images from arbitrary viewpoints with high fidelity.
-Department of Computer Science
-+8
-ACM Digital Library
-+8
-SpringerLink
-+8
-[matthewtancik.com](https://www.matthewtancik.com/nerf?utm_source=chatgpt.com)
+![Explanation 1](https://github.com/user-attachments/assets/11550ef4-fb54-4ccd-b837-4fe5935e57a8)
+![Explanation 2](https://github.com/user-attachments/assets/0865ffca-d620-4fc5-96af-1b5c30616a9b)
+![Explanation 3](https://github.com/user-attachments/assets/ea87c956-b982-4f72-aef3-6f7701bcc935)
+![Explanation 4](https://github.com/user-attachments/assets/2a2687ff-256f-4942-ab25-38b788cb76f7)
 
-Core Concept: Neural Radiance Field (NeRF)
+Okay, this looks good. In one of the early weekly challenges we presented code to ChatGPT we asked it to analyze some Python code and to help identify
+where the bottlenecks would be for the Frozen Lake problem. We are also going to do actual profiling here (probably with PyTorch) but lets ask ChatGPT
+what it thinks the bottlenecks will be based on the paper. Lets see what it will show us. We can use this for comparison later when we are comparing
+our actual results.
 
-NeRF models a scene using a multi-layer perceptron (MLP) that maps a 5D input—comprising a 3D spatial location 
-(
-𝑥
-,
-𝑦
-,
-𝑧
-)
-(x,y,z) and a 2D viewing direction 
-(
-𝜃
-,
-𝜙
-)
-(θ,ϕ)—to an output that predicts the volume density 
-𝜎
-σ at that point and the RGB color 
-(
-𝑟
-,
-𝑔
-,
-𝑏
-)
-(r,g,b) observed from that direction. The volume density 
-𝜎
-σ indicates how much light is absorbed at a point, while the RGB color represents the emitted radiance. This formulation allows NeRF to capture complex scene geometry and view-dependent appearance.
-Wikipedia
-+2
-Papers with Code
-+2
-matthewtancik.com
-+2
-Wikipedia
-+2
-arXiv
-+2
-Wikipedia
-+2
+"What bottlenecks are identified in this paper?"
 
-Volume Rendering
+ChatGPT gave us the following 6 examples of what the possible bottlenecks are for NeRF based on the original paper:
+![BN Assumption 1](https://github.com/user-attachments/assets/3c395c25-bfbf-40a7-8cb5-622a7681f828)
+![BN Assumption 2](https://github.com/user-attachments/assets/f4e2fad0-3967-4aff-8500-f2972dad9cfc)
+![BN Assumption 3](https://github.com/user-attachments/assets/da779c52-665d-4af0-8c71-e9153fcea42a)
+![BN Assumption 4](https://github.com/user-attachments/assets/8b3ef231-3d7b-4b06-942a-6f3d6bde71b0)
+![BN Assumption 5/6](https://github.com/user-attachments/assets/3f2bb158-f50c-4158-b023-d5dc755ea23d)
 
-To synthesize an image from a specific viewpoint, NeRF employs volume rendering techniques. For each pixel in the target image, a ray is cast from the camera's center through the pixel into the scene. Points are sampled along this ray, and the MLP predicts the volume density and color at each point. The final pixel color is computed by integrating these values along the ray, accounting for the accumulated transmittance and emitted radiance. This integration is performed using the following equation:
-matthewtancik.com
-+2
-Wikipedia
-+2
-sgvr.kaist.ac.kr
-+2
-[Medium](https://medium.com/data-science/a-12-step-visual-guide-to-understanding-nerf-representing-scenes-as-neural-radiance-fields-24a36aef909a?utm_source=chatgpt.com)
-sgvr.kaist.ac.kr
-+4
-Wikipedia
-+4
-arXiv
-+4
-
-𝐶
-(
-𝑟
-)
-=
-∫
-𝑡
-𝑛
-𝑡
-𝑓
-𝑇
-(
-𝑡
-)
-⋅
-𝜎
-(
-𝑟
-(
-𝑡
-)
-)
-⋅
-𝑐
-(
-𝑟
-(
-𝑡
-)
-,
-𝑑
-)
- 
-𝑑
-𝑡
-,
-C(r)=∫ 
-t 
-n
-​
- 
-t 
-f
-​
- 
-​
- T(t)⋅σ(r(t))⋅c(r(t),d)dt,
-
-where 
-𝑇
-(
-𝑡
-)
-=
-exp
-⁡
-(
-−
-∫
-𝑡
-𝑛
-𝑡
-𝜎
-(
-𝑟
-(
-𝑠
-)
-)
- 
-𝑑
-𝑠
-)
-T(t)=exp(−∫ 
-t 
-n
-​
- 
-t
-​
- σ(r(s))ds) represents the accumulated transmittance from the ray origin to point 
-𝑡
-t, and 
-𝑟
-(
-𝑡
-)
-=
-𝑜
-+
-𝑡
-𝑑
-r(t)=o+td denotes the 3D position along the ray defined by origin 
-𝑜
-o and direction 
-𝑑
-d.
-
-Training Process
-
-NeRF is trained using a set of input images with known camera poses. The network optimizes its parameters by minimizing the difference between the rendered images and the ground truth images. This optimization is facilitated by the differentiable nature of the volume rendering process, allowing gradients to be backpropagated through the network to update its weights.
-Communications of the ACM
-+7
-Department of Computer Science
-+7
-SpringerLink
-+7
-[sgvr.kaist.ac.kr](https://sgvr.kaist.ac.kr/~sungeui/GCG_S22/Student_Presentations/CS580_PaperPresentation_dgkim.pdf?utm_source=chatgpt.com)
-
-Hierarchical Sampling
-
-To efficiently allocate computational resources and improve rendering quality, NeRF employs a hierarchical sampling strategy. Initially, a coarse network samples points uniformly along each ray to obtain a rough estimate of the scene's structure. Subsequently, a fine network focuses sampling on regions with higher variance or complexity, as indicated by the coarse network, allowing for more detailed and accurate rendering of intricate scene elements.
-arXiv
-+3
-arXiv
-+3
-sgvr.kaist.ac.kr
-+3
-
-Positional Encoding
-
-To enable the MLP to learn high-frequency details and represent fine structures within the scene, NeRF utilizes positional encoding. This technique maps the input coordinates into a higher-dimensional space using a series of sinusoidal functions, effectively allowing the network to capture high-frequency variations in color and geometry.
-[Wikipedia](https://en.wikipedia.org/wiki/Neural_radiance_field?utm_source=chatgpt.com)
-
-Results and Applications
-
-NeRF demonstrates state-of-the-art performance in novel view synthesis, producing images with superior detail and realism compared to prior methods. It effectively captures complex geometries and view-dependent effects such as specular reflections and translucency. Applications of NeRF span various domains, including virtual reality, augmented reality, and realistic scene reconstruction from photographic inputs.
-matthewtancik.com
-+7
-arXiv
-+7
-arXiv
-+7
-Wikipedia
-+1
-WIRED
-+1
-
-For a more comprehensive understanding and visual illustrations of NeRF's architecture and results, you may refer to the original paper: 
-[arXiv](https://arxiv.org/abs/2003.08934?utm_source=chatgpt.com)
-```
+We can see it identifies some interesting assumptions, but it sems the first two assumptions are the most likely to appear in our benchmarking and when
+we run an algorithm. Because this algorithm requires some serious firepower in terms of camera angles, I'm uncertain if I will be able to do that or if
+I will do a simple subset where I assume a static camera angle (which does remove some of the dynamism of our system). But we will keep track of this and
+see how well ChatGPTs assumption for the possible bottlenecks are.
