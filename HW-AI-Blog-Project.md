@@ -66,3 +66,11 @@ We can see it identifies some interesting assumptions, but it sems the first two
 we run an algorithm. Because this algorithm requires some serious firepower in terms of camera angles, I'm uncertain if I will be able to do that or if
 I will do a simple subset where I assume a static camera angle (which does remove some of the dynamism of our system). But we will keep track of this and
 see how well ChatGPTs assumption for the possible bottlenecks are.
+
+Before I begin with the software and the software benchmarking however, I want to start thinking about what I would do with the project. I originally
+planned doing a simple ASIC, but after hearing Christof talking about some non-traditional solutions I think that would be more fun. Specifically, I 
+believe doing a project focused on analog devices would be really fun as I don't get to do that much anymore. So, with that in mind, lets ask ChatGPT
+what it thinks are possible acceleration models we can do with this.
+
+"Could analog hardware solutions solve the MLP sampling problem?"
+
