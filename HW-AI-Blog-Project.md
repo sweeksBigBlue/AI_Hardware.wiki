@@ -74,3 +74,10 @@ what it thinks are possible acceleration models we can do with this.
 
 "Could analog hardware solutions solve the MLP sampling problem?"
 
+From the answer we get from ChatGPT we can do a couple of things, we can do analog computers with op-amps or do memristor Compute-in-Memory (CIM)
+calculations to answer this question. This should theoretically speed up timing and reduce power consumption compared to that of a traditional GPU.
+There are trade-offs however, NeRF relies on high fidelity so noise and imprecision can lead to more grainy images than a GPU imaging method, it makes
+flexibility much more difficult to solve and also adds in additional overhead if you want to reprogram it or not use static images to "freeze" the
+training in hardware. We also are not removing the training model with this implementation, so it is important to remember this and understand that I
+wont be solving the entire NeRF problem, but a small subset (which according to ChatGPT is the inference problem of the MLP).
+
