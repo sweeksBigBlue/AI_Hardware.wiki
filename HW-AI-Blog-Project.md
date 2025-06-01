@@ -387,3 +387,145 @@ def train_nerf():
 if __name__ == "__main__":
     train_nerf()
 ```
+I now have this, so I ask what the output should actually look like? No good analyzing a script and running it if we have no idea what it is acutally
+producing. And I am not 100% clear on what I am seeing, so I need to make sure I understand.
+
+![NeRF simple script output](https://github.com/user-attachments/assets/bc9fb0a5-c556-424e-8c79-080607e9818f)
+
+So I should be seeing simple generated images (RGB, black and white, or gray scale) that starts off very fuzzy and becomes more and more clear through
+each rendering pass of the inference stage. Simple enough for us to benchmark and understand, but mostly we are using this rendering output as a way
+for us to visually check that the script is doing what we expect.
+
+But does this actually run on a GPU? We should probably ask and find that out, because if it doesn't that is a problem as I want to compare my work
+against that of a modern GPU and not simply that of a CPU.
+![GPU usage response](https://github.com/user-attachments/assets/389fcb93-807b-4ea6-adb8-0a88297eccf4)
+
+But it does give advice for how we can make it possible for the GPU to be active in the actual python script I was provided with.
+```python
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Using device: {device}")
+```
+```python
+# Initialize model
+nerf = NeRF().to(device)
+
+# Generate dummy data on the right device
+rays_o = torch.randn(1024, 3).to(device)
+rays_d = torch.randn(1024, 3).to(device)
+z_vals = torch.linspace(0., 1., steps=64).expand(1024, 64).to(device)
+sample_pts = rays_o[..., None, :] + rays_d[..., None, :] * z_vals[..., :, None]
+sample_dirs = rays_d[..., None, :].expand(-1, 64, -1)
+target_rgb = torch.rand(1024, 3).to(device)
+```
+```python
+img = rgb_map.reshape(32, 32, 3).detach().cpu().numpy()
+```
+
+Wonderful, but I'm lazy and what is the point of having an LLM in this class if to not have it do all my work! (Joking mostly). So I ask it to add
+this to the python script it gave me and it produces this.
+```python
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import matplotlib.pyplot as plt
+
+# -------- Positional Encoding --------
+class PositionalEncoding(nn.Module):
+    def __init__(self, num_freqs, include_input=True):
+        super().__init__()
+        self.include_input = include_input
+        self.freq_bands = 2. ** torch.linspace(0, num_freqs - 1, num_freqs)
+
+    def forward(self, x):
+        out = [x] if self.include_input else []
+        for freq in self.freq_bands:
+            out.append(torch.sin(freq * x))
+            out.append(torch.cos(freq * x))
+        return torch.cat(out, dim=-1)
+
+# -------- NeRF MLP --------
+class NeRF(nn.Module):
+    def __init__(self, pos_dim=10, dir_dim=4):
+        super().__init__()
+        self.pos_enc = PositionalEncoding(pos_dim)
+        self.dir_enc = PositionalEncoding(dir_dim)
+
+        self.fc_pos = nn.Sequential(
+            nn.Linear(pos_dim * 6 + 3, 256), nn.ReLU(),
+            *[nn.Sequential(nn.Linear(256, 256), nn.ReLU()) for _ in range(4)]
+        )
+        self.fc_sigma = nn.Linear(256, 1)
+        self.fc_feat = nn.Linear(256, 256)
+
+        self.fc_dir = nn.Sequential(
+            nn.Linear(dir_dim * 6 + 3 + 256, 128), nn.ReLU(),
+            nn.Linear(128, 3)
+        )
+
+    def forward(self, x, d):
+        x_encoded = self.pos_enc(x)
+        d_encoded = self.dir_enc(d)
+        h = self.fc_pos(x_encoded)
+        sigma = self.fc_sigma(h)
+        feat = self.fc_feat(h)
+        h_rgb = torch.cat([feat, d_encoded], dim=-1)
+        rgb = self.fc_dir(h_rgb)
+        return torch.cat([rgb, sigma], dim=-1)
+
+# -------- Volume Rendering --------
+def volume_rendering(rgb_sigma, z_vals):
+    dists = z_vals[..., 1:] - z_vals[..., :-1]
+    dists = torch.cat([dists, 1e10 * torch.ones_like(dists[..., :1])], -1)
+    rgb = rgb_sigma[..., :3]
+    sigma = rgb_sigma[..., 3]
+    alpha = 1. - torch.exp(-sigma * dists)
+    weights = alpha * torch.cumprod(torch.cat([torch.ones_like(alpha[..., :1]), 1. - alpha + 1e-10], -1), -1)[..., :-1]
+    rgb_map = (weights[..., None] * rgb).sum(dim=-2)
+    return rgb_map
+
+# -------- Training Loop (with Visualization and GPU) --------
+def train_nerf():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    rays_o = torch.randn(1024, 3).to(device)
+    rays_d = torch.randn(1024, 3).to(device)
+    z_vals = torch.linspace(0., 1., steps=64).expand(1024, 64).to(device)
+    sample_pts = rays_o[..., None, :] + rays_d[..., None, :] * z_vals[..., :, None]
+    sample_dirs = rays_d[..., None, :].expand(-1, 64, -1)
+    target_rgb = torch.rand(1024, 3).to(device)
+
+    nerf = NeRF().to(device)
+    optimizer = torch.optim.Adam(nerf.parameters(), lr=5e-4)
+
+    for i in range(1000):
+        rgb_sigma = nerf(sample_pts.reshape(-1, 3), sample_dirs.reshape(-1, 3)).reshape(1024, 64, 4)
+        rgb_map = volume_rendering(rgb_sigma, z_vals)
+        loss = F.mse_loss(rgb_map, target_rgb)
+
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+        if i % 100 == 0:
+            print(f"Step {i}, Loss: {loss.item():.4f}")
+            img = rgb_map.reshape(32, 32, 3).detach().cpu().numpy()
+            plt.imshow(img)
+            plt.title(f"Rendered Step {i}")
+            plt.axis('off')
+            plt.savefig(f"render_step_{i}.png")
+            plt.close()
+
+if __name__ == "__main__":
+    train_nerf()
+```
+
+This, ended up not working. In fact, this led down a very long and painful path where I tried to: clamp the GPU, added in my own image generated by
+ChatGPT to use for the rendering and the nerfing, and getting to a simple algorithm that can clamp, load the image, and generate error output for what
+is going on with the refinement passes. This would take most of the class to write-up as I spent 3 days fighting with this getting me nowhere quick for
+what I actually wanted to do. These scripts can be found in my `failed_attempts` folder under the `proj/sw/` directories. But to speed up this and
+prevent a reader from having to wade through too much failure, I'm going to jump ahead to my actual passing attempts.
+
+
+
