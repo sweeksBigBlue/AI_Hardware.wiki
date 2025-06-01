@@ -81,3 +81,38 @@ flexibility much more difficult to solve and also adds in additional overhead if
 training in hardware. We also are not removing the training model with this implementation, so it is important to remember this and understand that I
 wont be solving the entire NeRF problem, but a small subset (which according to ChatGPT is the inference problem of the MLP).
 
+Okay, I think we have a problem set here, lets begin coding away and get a simple algorithm setup and lets start adding in profiling. I think we have
+a good understanding of where we are and what we want, but now we need to actually start building something.
+
+"Can you please find me some NeRF repos in python of the algorithm itself?"
+
+Well, this rendered less than ideal results (and by that I mean bad results).
+
+![Already Made NeRF algorithms](https://github.com/user-attachments/assets/87df1b49-ead5-4fb8-ab7c-c4d70b14e5a8)
+
+We see here that it gives us some algorithms! Woo! However, when I expect those they aren't what we want. For a couple of reasons. Firstly, a lot of
+these libraries are pretty old. This means that we would need to pull in pretty out of date libraries (like PyTorch 1 even though it is now on major
+version 2). This isn't going to give us reliable data or data that I want. So okay, we don't want that since we really want to see how our analog/digital
+solution compares. Secondly, these require usually a 3rd party library like Blender which is heavy and make replication of anyone wanting to run my
+code very expensive and unfairly complex. We don't want that. Also, in classic ChatGPT fashion half the links aren't real. So, can't do this. I will
+try my own simple 2D NeRF algorithm with ChatGPTs help. But before I do that, I have a few questions for ChatGPT so I can get some better understanding
+of what I'm doing and how this works.
+
+"How does the MLP work in NeRF?"
+
+I would try to describe the output of ChatGPT, but that is probably less than just giving what it provides. Below are some of the things it says and
+provides for what the MLP is actually doing (remember that when we asked about the analog solution that ChatGPT said that the MLP would be the best
+area to speed up).
+
+![What NeRF MLP Does](https://github.com/user-attachments/assets/e72ff700-08c3-49e2-8520-1e45f5dbfd11)
+![MLP structure for NeRF](https://github.com/user-attachments/assets/6600083e-e603-44ea-ad55-0132cdb2196d)
+![MLP architecture](https://github.com/user-attachments/assets/a342d4f4-0412-42a8-a9e4-911f73fc19a7)
+```text
+(x, y, z) ─→ [PE] ─→ MLP ─→ σ (density)
+                         └──→ feature ─→ concat(dir) ─→ [PE] ─→ RGB
+```
+
+
+
+
+
