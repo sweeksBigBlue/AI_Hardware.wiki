@@ -112,7 +112,14 @@ area to speed up).
                          └──→ feature ─→ concat(dir) ─→ [PE] ─→ RGB
 ```
 
+Okay, so we can see that the MLP does take a lot of passes (8 passes though our simplified version will only have 4) and we can now observe that we
+have to do encoding. So this could also be a possibility for acceleration in an analog sense. We can see that we take in the (x,y,z) coordinates along
+with the (theta,phi) for the camera angles. This outputs the RGB values and opacity (sigma). So I know what it is doing, so that is good that it isn't
+just a black box I'm are trying to decipher. I'll need to keep this in mind while I continue to create my chiplet.
 
+Next I want to know how the heck we can benchmark this thing. I've never done benchmarking for AI (let alone most other kind of workloads). So I want
+to see what to expect. Maybe there are more questions I need to ask and understand before I just start jumping into creating the system.
 
+"How can I benchmark the NeRF algorithm?"
 
 
