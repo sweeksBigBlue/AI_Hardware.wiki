@@ -34,6 +34,11 @@ So for this project I decided to do the NeRF algorithm that is described here: h
 
 We also see the Neural Radiance Fields as described here: https://www.matthewtancik.com/nerf
 
+For my NeRF algorithm I'm going to target an embedded device for educational purposes. I want to be able to make a system that can be given to students
+(think a chemistry or history class) where an educator can take images of something they want to help guide students through learning and with some
+sort of 3D viewer (tablet, occulus, phone) they can guide a student through a 3D rendering for educational purposes. NeRF seems the most promising in
+these regards, and thus what I would like to use.
+
 So I have now chosen what I want to work on, that is the NeRF, but what is it exactly. Lets turn to ChatGPT and see what it has to say.
 
 "Can you give me a detailed summary (including math and diagrams) of the paper "NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis""
@@ -122,4 +127,263 @@ to see what to expect. Maybe there are more questions I need to ask and understa
 
 "How can I benchmark the NeRF algorithm?"
 
+Of course, ChatGPT could not give me a straight answer. Instead it gave a list of possible things that can be considered for profiling the algorithm.
+Benchmarking NeRF involves evaluating how well it performs in terms of:
 
+Rendering quality (accuracy of synthesized views),
+
+Training and inference speed (compute cost),
+
+Memory usage, and
+
+Hardware-specific performance (e.g., GPU vs FPGA vs CPU).
+
+Here’s a practical guide to benchmarking NeRF from research, engineering, and deployment perspectives.
+
+I don't really care about the rendering quality as I'm accelerating the algorithm, not improving it. I do care about inference speed but training
+speed I think would stay on a GPU for my specific goal (an embedded educational device). Memory and HW specific performances are exactly what I'm
+looking for though. Again ChatGPT talks about using a 3rd Party rendering engine to help best benchmark NeRF, but I am not worried about this part
+(and seems to be what ChatGPT is the most obsessed with which is understandable as that is what NeRF really focuses on in the original paper I had
+it read).
+
+Okay, this question was nice but didn't give any particularly useful information that I wanted. It didn't give me any capabilities on how to do it or
+what technologies are available to do this. However, Dr. Christof in our class did give me ideas on how to do it. So, I've answered the questions for
+my curiosity and think I can do some analysis on the output ChatGPT gives me. So lets start!
+
+"Can we possibly create a modern, simple, implementation of NeRF in python?"
+
+ChatGPT agrees to do this for me and asks me if I'd like a modular or single file. It also shows me what I need to install to run it. I say I prefer a
+modular version of it. It then provides me with a modular version of my first PyTorch module.
+
+```bash
+pip install torch torchvision matplotlib imageio
+```
+
+```python
+# Directory: modern_nerf
+
+# File: model/positional_encoding.py
+import torch
+import torch.nn as nn
+import math
+
+class PositionalEncoding(nn.Module):
+    def __init__(self, num_freqs, include_input=True):
+        super().__init__()
+        self.include_input = include_input
+        self.freq_bands = 2. ** torch.linspace(0, num_freqs - 1, num_freqs)
+
+    def forward(self, x):
+        out = [x] if self.include_input else []
+        for freq in self.freq_bands:
+            out.append(torch.sin(freq * x))
+            out.append(torch.cos(freq * x))
+        return torch.cat(out, dim=-1)
+
+
+# File: model/nerf.py
+import torch
+import torch.nn as nn
+from .positional_encoding import PositionalEncoding
+
+class NeRF(nn.Module):
+    def __init__(self, pos_dim=10, dir_dim=4):
+        super().__init__()
+        self.pos_enc = PositionalEncoding(pos_dim)
+        self.dir_enc = PositionalEncoding(dir_dim)
+
+        self.fc_pos = nn.Sequential(
+            nn.Linear(pos_dim * 6 + 3, 256), nn.ReLU(),
+            *[nn.Sequential(nn.Linear(256, 256), nn.ReLU()) for _ in range(4)]
+        )
+        self.fc_sigma = nn.Linear(256, 1)
+        self.fc_feat = nn.Linear(256, 256)
+
+        self.fc_dir = nn.Sequential(
+            nn.Linear(dir_dim * 6 + 3 + 256, 128), nn.ReLU(),
+            nn.Linear(128, 3)
+        )
+
+    def forward(self, x, d):
+        x_encoded = self.pos_enc(x)
+        d_encoded = self.dir_enc(d)
+
+        h = self.fc_pos(x_encoded)
+        sigma = self.fc_sigma(h)
+        feat = self.fc_feat(h)
+        h_rgb = torch.cat([feat, d_encoded], dim=-1)
+        rgb = self.fc_dir(h_rgb)
+
+        return torch.cat([rgb, sigma], dim=-1)
+
+
+# File: utils/ray_utils.py
+import torch
+
+def get_rays(H, W, K, c2w):
+    i, j = torch.meshgrid(
+        torch.arange(W, dtype=torch.float32),
+        torch.arange(H, dtype=torch.float32),
+        indexing='ij')
+    dirs = torch.stack([(i - K[0][2]) / K[0][0],
+                        (j - K[1][2]) / K[1][1],
+                        torch.ones_like(i)], -1)
+    rays_d = torch.sum(dirs[..., None, :] * c2w[:3, :3], -1)
+    rays_o = c2w[:3, 3].expand(rays_d.shape)
+    return rays_o, rays_d
+
+
+# File: render/volume_rendering.py
+import torch
+
+def volume_rendering(rgb_sigma, z_vals):
+    dists = z_vals[..., 1:] - z_vals[..., :-1]
+    dists = torch.cat([dists, 1e10 * torch.ones_like(dists[..., :1])], -1)
+    rgb = rgb_sigma[..., :3]
+    sigma = rgb_sigma[..., 3]
+    alpha = 1. - torch.exp(-sigma * dists)
+    weights = alpha * torch.cumprod(torch.cat([torch.ones_like(alpha[..., :1]), 1. - alpha + 1e-10], -1), -1)[..., :-1]
+    rgb_map = (weights[..., None] * rgb).sum(dim=-2)
+    return rgb_map
+
+
+# File: train.py
+import torch
+import torch.nn.functional as F
+import matplotlib.pyplot as plt
+from model.nerf import NeRF
+from render.volume_rendering import volume_rendering
+
+# Dummy DataLoader (replace with actual scene dataset)
+rays_o = torch.randn(1024, 3)
+rays_d = torch.randn(1024, 3)
+z_vals = torch.linspace(0., 1., steps=64).expand(1024, 64)
+sample_pts = rays_o[..., None, :] + rays_d[..., None, :] * z_vals[..., :, None]
+sample_dirs = rays_d[..., None, :].expand(-1, 64, -1)
+target_rgb = torch.rand(1024, 3)
+
+# Training Loop
+nerf = NeRF()
+optimizer = torch.optim.Adam(nerf.parameters(), lr=5e-4)
+
+for i in range(1000):
+    rgb_sigma = nerf(sample_pts.reshape(-1, 3), sample_dirs.reshape(-1, 3)).reshape(1024, 64, 4)
+    rgb_map = volume_rendering(rgb_sigma, z_vals)
+    loss = F.mse_loss(rgb_map, target_rgb)
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+    if i % 100 == 0:
+        print(f"Step {i}, Loss: {loss.item():.4f}")
+        # Visualization of rendered RGB
+        plt.imshow(rgb_map.reshape(32, 32, 3).detach().cpu().numpy())
+        plt.title(f"Step {i}")
+        plt.axis('off')
+        plt.savefig(f"render_step_{i}.png")
+        plt.close()
+```
+
+Okay, so I try running this on my works VI machine with a 2080 RTX to disastrous failures. I could create a bash script and possibly come up with a good
+file scheme for my repository but that doesn't quite seem like what I want. After running this for about ~2 hours I decide I need to go to a better
+direction.
+
+"Can you re-do this in one file so I can more easily prototype this. Also explain how I run the file please"
+
+Which provides me the following python script:
+
+```python
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+import matplotlib.pyplot as plt
+
+# -------- Positional Encoding --------
+class PositionalEncoding(nn.Module):
+    def __init__(self, num_freqs, include_input=True):
+        super().__init__()
+        self.include_input = include_input
+        self.freq_bands = 2. ** torch.linspace(0, num_freqs - 1, num_freqs)
+
+    def forward(self, x):
+        out = [x] if self.include_input else []
+        for freq in self.freq_bands:
+            out.append(torch.sin(freq * x))
+            out.append(torch.cos(freq * x))
+        return torch.cat(out, dim=-1)
+
+# -------- NeRF MLP --------
+class NeRF(nn.Module):
+    def __init__(self, pos_dim=10, dir_dim=4):
+        super().__init__()
+        self.pos_enc = PositionalEncoding(pos_dim)
+        self.dir_enc = PositionalEncoding(dir_dim)
+
+        self.fc_pos = nn.Sequential(
+            nn.Linear(pos_dim * 6 + 3, 256), nn.ReLU(),
+            *[nn.Sequential(nn.Linear(256, 256), nn.ReLU()) for _ in range(4)]
+        )
+        self.fc_sigma = nn.Linear(256, 1)
+        self.fc_feat = nn.Linear(256, 256)
+
+        self.fc_dir = nn.Sequential(
+            nn.Linear(dir_dim * 6 + 3 + 256, 128), nn.ReLU(),
+            nn.Linear(128, 3)
+        )
+
+    def forward(self, x, d):
+        x_encoded = self.pos_enc(x)
+        d_encoded = self.dir_enc(d)
+        h = self.fc_pos(x_encoded)
+        sigma = self.fc_sigma(h)
+        feat = self.fc_feat(h)
+        h_rgb = torch.cat([feat, d_encoded], dim=-1)
+        rgb = self.fc_dir(h_rgb)
+        return torch.cat([rgb, sigma], dim=-1)
+
+# -------- Volume Rendering --------
+def volume_rendering(rgb_sigma, z_vals):
+    dists = z_vals[..., 1:] - z_vals[..., :-1]
+    dists = torch.cat([dists, 1e10 * torch.ones_like(dists[..., :1])], -1)
+    rgb = rgb_sigma[..., :3]
+    sigma = rgb_sigma[..., 3]
+    alpha = 1. - torch.exp(-sigma * dists)
+    weights = alpha * torch.cumprod(torch.cat([torch.ones_like(alpha[..., :1]), 1. - alpha + 1e-10], -1), -1)[..., :-1]
+    rgb_map = (weights[..., None] * rgb).sum(dim=-2)
+    return rgb_map
+
+# -------- Training Loop (with Visualization) --------
+def train_nerf():
+    rays_o = torch.randn(1024, 3)
+    rays_d = torch.randn(1024, 3)
+    z_vals = torch.linspace(0., 1., steps=64).expand(1024, 64)
+    sample_pts = rays_o[..., None, :] + rays_d[..., None, :] * z_vals[..., :, None]
+    sample_dirs = rays_d[..., None, :].expand(-1, 64, -1)
+    target_rgb = torch.rand(1024, 3)
+
+    nerf = NeRF()
+    optimizer = torch.optim.Adam(nerf.parameters(), lr=5e-4)
+
+    for i in range(1000):
+        rgb_sigma = nerf(sample_pts.reshape(-1, 3), sample_dirs.reshape(-1, 3)).reshape(1024, 64, 4)
+        rgb_map = volume_rendering(rgb_sigma, z_vals)
+        loss = F.mse_loss(rgb_map, target_rgb)
+
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+        if i % 100 == 0:
+            print(f"Step {i}, Loss: {loss.item():.4f}")
+            img = rgb_map.reshape(32, 32, 3).detach().cpu().numpy()
+            plt.imshow(img)
+            plt.title(f"Rendered Step {i}")
+            plt.axis('off')
+            plt.savefig(f"render_step_{i}.png")
+            plt.close()
+
+if __name__ == "__main__":
+    train_nerf()
+```
