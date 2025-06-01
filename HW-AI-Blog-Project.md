@@ -743,7 +743,7 @@ if __name__ == "__main__":
     train_nerf()
 ```
 And this give us the following timeout
-![Timing])(https://github.com/sweeksBigBlue/AI_Hardware/blob/main/proj/sw/total_time_profile.png)
+![Timing](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/proj/sw/total_time_profile.png)
 
 So it takes us roughly 30 seconds to run the entire thing. This is good and all, but lets get some more concrete evidence on what this should look like.
 
