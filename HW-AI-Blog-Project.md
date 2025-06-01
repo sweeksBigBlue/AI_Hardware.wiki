@@ -30,6 +30,8 @@ Answer the Heilmeier Question:
    Final exam: demonstrate improvements greater than 0.5% for power or processing speed for inference. Ideally for both. This will be at the MLP so
                measurements need to isolate processing costs. Accuracy needs to be within 10% for me to consider this a success.
 
+## Neural Radiance Fields
+
 So for this project I decided to do the NeRF algorithm that is described here: https://arxiv.org/abs/2003.08934
 
 We also see the Neural Radiance Fields as described here: https://www.matthewtancik.com/nerf
@@ -149,6 +151,8 @@ it read).
 Okay, this question was nice but didn't give any particularly useful information that I wanted. It didn't give me any capabilities on how to do it or
 what technologies are available to do this. However, Dr. Christof in our class did give me ideas on how to do it. So, I've answered the questions for
 my curiosity and think I can do some analysis on the output ChatGPT gives me. So lets start!
+
+## Software
 
 "Can we possibly create a modern, simple, implementation of NeRF in python?"
 
@@ -870,4 +874,34 @@ if __name__ == "__main__":
 And the following output:
 
 ![NeRF profiled](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/proj/sw/pytorch_profile.png)
+
+So I have this information, but its my first time ever seeing this kind of profiling before, so lets ask ChatGPT what is going on why don't we.
+So I gave it the image snippet above and asked it to explain to me what is happening here.
+
+![Column Explanation](https://github.com/user-attachments/assets/d76b9df8-9365-44d1-b195-c3530f8bb270)
+
+Okay so this is just profiling CPU % usage, total time usage, and memory usage. So the things I was advised we would be using by ChatGPT and
+Professor Christof. What is more, it even explains why some memory usage is negative.
+
+![Negative values](https://github.com/user-attachments/assets/7e032bc1-0ae5-47bb-9c50-0dff1485f363)
+
+This seemed very convenient of an excuse to me and could be hallucinated, but according to the [PyTorch GitHub](https://github.com/pytorch/pytorch/issues/70028) this was a real issue. Further more, it gives us some examples on what the columns actually mean.
+
+![Interpretation](https://github.com/user-attachments/assets/b31598ab-6819-4b56-90ad-5b2b9dc70609)
+
+So now we see a way to interpret this data, how long things take, what percentage they use, and how to interpret memory. So we have this data now.
+Okay, but before we move onto our accelerator, lets get a better graph for this.
+
+"Can you give me a graph of this information to better represent it"
+
+![PyTorch profiler graph](https://github.com/sweeksBigBlue/AI_Hardware/blob/main/proj/sw/pytorch_cuda_profile_summary.png)
+
+And would you look at that. We can see matrix multiplication and MAC operations in the MLP take up the majority of our time! So, as we saw from the
+ChatGPT analysis of the paper, this does seem to be our major bottleneck for our NeRF application (a simplified form here). So we know this is what is
+causing our major issues along with memory transfer between the host and kernel. Now that we have that, lets attempt to fix this with hardware!
+
+## Hardware
+ 
+
+
 
