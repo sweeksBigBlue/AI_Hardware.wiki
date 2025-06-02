@@ -945,4 +945,11 @@ my simple NeRF solution).
 But why volume rendering? I don't plan to address that for this part of my paper as we can do that fairly easily in software and my simple NeRF algo is
 entirely focused on the ray and accumulation performance of the process.
 
-For Rendering:
+For Rendering: for this ChatGPT is really focused on the memory and hysteresis of the process. Which directly contradicts its stateless claims that it
+gave above. Either way, this part isn't really worth dwelling on because it won't be addressed in this project. However, an analog solution with op-amps
+could easily take advantage of DiffEq to solve this problem directly, with tunning. So we now understand why it wanted this in the above diagram. To
+make it clear for the reader, moving forward I will be focusing on the MLP part of the diagram, the rest will be handwaved as a DSP that is our software
+which we will assume to run as concurrently fast as we saw from our profiling (I am doing some handwaving here so we can focus on the analog solution I
+plan to develop).
+
+
