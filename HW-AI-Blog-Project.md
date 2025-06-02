@@ -925,4 +925,9 @@ we see in the above discussion I had. Lets see the prompt that gets us there.
 
 ![HW-SW Codesign Architecture](https://github.com/user-attachments/assets/441b2113-e9dd-409c-b153-23d25a3f7754)
 
+So we see here that we have an architectural diagram that shows a mixed signal solution. But clearly we led it here. I have asked specifically for it to
+look at the MLP as the benchmarking and literature review I have done with ChatGPT. But that isn't enough. While the diagram is nice and does give us
+some idea of where the LLM sees this going, I should make it explain its choices to us so I can do some analysis on what it is giving us. I do not
+want to turn my brain off because for every bit I don't understand is another black box I myself am unable to verify the veracity of the solution.
 
+"Are you still thinking about the above question?"
