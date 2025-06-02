@@ -910,4 +910,7 @@ memristors and memcapacitors. So I wanted to explore that by starting with this 
 
 "We've been talking a lot about NeRF, do you remember that? And our use of a resistive cross bar?"
 
+![ChatGPT response to NeRF discussion](https://github.com/user-attachments/assets/d9bb0378-9ba5-4d4f-8718-45d9a21bbfc9)
+![ChatGPT response to NeRF discussion 2](https://github.com/user-attachments/assets/58deeed4-9ff6-4d6e-9ccc-18cb667089df)
+
 
