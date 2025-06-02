@@ -913,4 +913,16 @@ memristors and memcapacitors. So I wanted to explore that by starting with this 
 ![ChatGPT response to NeRF discussion](https://github.com/user-attachments/assets/d9bb0378-9ba5-4d4f-8718-45d9a21bbfc9)
 ![ChatGPT response to NeRF discussion 2](https://github.com/user-attachments/assets/58deeed4-9ff6-4d6e-9ccc-18cb667089df)
 
+Okay so we see here that I have talked to the ChatGPT before about this! And lets dig deeper into that and the past questions I asked before here. This
+prompt eventually leads me to the final solution seen in this project, but some other massively failed ones before this. I even at one point tried to
+implement a traditional ASIC solution but after some more time in the class and reading the literature this felt as a very "samesy" solution as what I
+am seeing. Instead, I want to return to the analog solution that I had discussed with ChatGPT in the early stages of this development. So let us go back
+to that, let us look specifically at the architecture. And let us start with the HW-SW codesign that will allow us to create the boundary between the
+hardware and software of the solution. But does it need that? Can it just be hardware? Should it be mixed signal? That is the first major question that
+we see in the above discussion I had. Lets see the prompt that gets us there.
+
+"I would like us to think where we could add hardware to this script? Where could we create the software/hardware boundary? I am thinking the MLP layer but there may be a better one. Let us use visualization in our discussion please to make this more clear if someone else read our conversation and was unaware of NeRF"
+
+![HW-SW Codesign Architecture](https://github.com/user-attachments/assets/441b2113-e9dd-409c-b153-23d25a3f7754)
+
 
