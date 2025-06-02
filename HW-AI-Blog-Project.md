@@ -952,4 +952,31 @@ make it clear for the reader, moving forward I will be focusing on the MLP part 
 which we will assume to run as concurrently fast as we saw from our profiling (I am doing some handwaving here so we can focus on the analog solution I
 plan to develop).
 
+I find it always good to get some original analysis for some back of the envelop calculations. So lets get some for our hardware solution. Again I'm
+trying to speed up our algorithm so some simple calculations on what we should or could expect are good, so lets ask.
+
+"Let us  start with a benchmark to estimate the latency/speedup with MLP and rendering in hardware please"
+
+![Software Benchmarking From the Paper](https://github.com/user-attachments/assets/edf99ea8-9e3c-4c74-be79-191d887aa106)
+![GPU benchmark](https://github.com/user-attachments/assets/168d7475-cb8c-4b19-a086-de214ef4d1dc)
+![ASIC benchmark](https://github.com/user-attachments/assets/ebd2947e-bace-42f8-a3a4-a3d9fd961474)
+![Analog](https://github.com/user-attachments/assets/74bd8e21-4587-446d-ba6f-7aa606d207b0)
+
+We already did benchmarking, so we know our performance is about inline with the GPU they give here, but that is okay because the analog solution I will
+develop will do its own latency measurements. But we can see from the analog solution we are claiming ~50-100x speedup! I will keep that in my hat so I
+can compare that to each other later on when actual simulation of the solution begins. So our rough draft estimate with the help of ChatGPT (or all of it
+I should say) is that we will see us going from ~25ms for latency in software for the MLP to 250ns for the analog solution. That is quite the optimization that we would like to see!
+
+![Theoretical Benchmark Speedup](https://github.com/user-attachments/assets/f89f533e-38d2-42cf-a3c8-89d71a55323f)
+
+This led me down a very bad idea of creating an ASIC first because it would also give a 10x speedup! (Don't do this kids).
+
+"Perfect, let us move on to designing the SystemVerilog interface for this MLP accelerator"
+
+I don't want to spend to much time on this, since I didn't go this route for my design, but I think showing a few routes of this for how I got here will
+be insightful and interesting to see how bad I feel ChatGPT is at Verilog. I won't spend to much time on this, but will dig in a bit.
+
+
+
+
 
