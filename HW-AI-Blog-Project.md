@@ -931,4 +931,18 @@ some idea of where the LLM sees this going, I should make it explain its choices
 want to turn my brain off because for every bit I don't understand is another black box I myself am unable to verify the veracity of the solution.
 So I ask it what it thinks about the above prompt question.
 
+ChatGPT hones in on the fact that it wants to focus on parts that are highly parallelizable and stateless. While I agree with the first criteria the
+latter seems to be a stretch I don't agree with (we do have FSMs after all). However, it leads to the following discussion points about why it chose
+to move the parts it could into hardware.
 
+For MLP: it particularly focuses on forward inference only which is fine. We don't plan to have for training so that is fine. Specifically it calls out
+the fact that the MLP is stateless between queries since it is just a MAC operation between each process. It is computationally heavy and focuses on
+high throughput that are needed that are all very easily moved to a hardware solution (reasonable considering we saw from our profiling that doing all
+the matrix multiplication and data transfer takes us 10s of seconds in a system that takes roughly 30 seconds to run total). This seems reasonable to
+me (but again I had also come to the same conclusion through the literature review, code review of the original paper, and the benchmarking I did with
+my simple NeRF solution).
+
+But why volume rendering? I don't plan to address that for this part of my paper as we can do that fairly easily in software and my simple NeRF algo is
+entirely focused on the ray and accumulation performance of the process.
+
+For Rendering:
