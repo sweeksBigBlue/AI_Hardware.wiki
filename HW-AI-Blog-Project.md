@@ -902,6 +902,12 @@ causing our major issues along with memory transfer between the host and kernel.
 
 ## Hardware
  
+So, we have looked at the software section. Let us consider the hardware side and start building this chiplet. I did try a traditional ASIC design, which
+is in my repo, but I might leave that for a later discussion because I found it very "samesy" with what I was seeing across the class and the literature
+on the SW/HW co-design process. So I decided to change in a different direction. Instead, I thought back to the analog solution I had been exploring
+early on and looking at what those could give me. I again found myself coming back. Specifically, after our class discussion on crossbars with
+memristors and memcapacitors. So I wanted to explore that by starting with this prompt with ChatGPT.
 
+"We've been talking a lot about NeRF, do you remember that? And our use of a resistive cross bar?"
 
 
