@@ -1303,3 +1303,17 @@ missed (again I turned my brain off), and this seemed very similar to what moder
 I was taking the easy way out. I also, out of all honesty, felt like ChatGPT just wasn't good for this kind of solution. For a toy version possibly, but
 for something like NeRF I felt this wasbeyond its capabilities and mine to really bring it home. But I do have a fairly strong understanding of the
 analog world, and I wanted to try that out. What would that look like? What would that be comparable too. So I decided to go in that direction instead!
+
+So this returns me to the original prompt I had shown at the beginning here, it was time to recalibrate and try something different! I was glad I tried
+the failed ASIC route because it revitalized me in my ability to assess the machine and see its limitation, but it was time to really hoof it and try to
+get an analog solution up and running!
+
+"Wonderful! We will talk about simulating the cross bar here soon, however, we will need DACs and ADCs  to feed to our DSP, I believe you agree. It would be good if we could have at least 1kb of precision (128 Bytes precision). But we need a way to simulate the delay for that as well. How can we do this?"
+
+I needed to know what I was looking for here. I had an idea of the crossbar solution and what that could look like, but what about this possible solution
+space for the DACs and ADCs. Remembering that ChatGPT gave me some analysis, I thought it would be good to dive deeper. Not all ADC/DACs are made equal
+so I wanted to see what my limitations and possibilities were if I went down this route. ChatGPT gave me the below handy table and it also discussed that I could do my own simulation or use something called NeuroSim that is profiled for this specific kind of problem. That is interesting, so I wanted to
+explore that solution space first.
+
+![ADC/DAC basic measurements](https://github.com/user-attachments/assets/72453a8b-1ba6-448f-b8b3-affb62805eab)
+
