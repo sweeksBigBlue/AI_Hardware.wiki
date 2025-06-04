@@ -1039,6 +1039,26 @@ description language, IMPLIED LATCHES! We don't want that! So I ask ChatGPT to f
 
 "we have some implicit latches in the last 4 always_ff blocks. Make sure we have an else or default condition for assignments before the if blocks"
 
+And it did that, it could probably used a better technique where things are assigned first in the loop before the case statements but it replaces the if
+blocks with corresponding else blocks. However, I noticed it was doing fully assignment via `for` loops in the code. I don't want that, since the
+dimension of the layers matches we should just be able to assign directly at values change just for that array selection. So why are we wasting time with
+these for loops? I request it to fix this.
 
+"Again you've added the implicit latches again. What if you just assign the variable to itself in the else blocks for the last four alwasy_ff? Don't use a for loop"
 
+This does give me the results I'm looking for. So implicit latches are removed and this would actually be synthesizable! But becoming a circuit does
+not mean a working circuit, and I would be a bad engineer if I just accepted what the machine gave me, plus it asks if I want enhancements and we do
+in fact want that! So I ask ChatGPT to give me enhancements to the current project and it does produce them for me! I start by having it stub out the
+MLP function to an actual MAC layer. So a MAC module is added to the code giving the capability to run the MAC logic (the thing that really needs
+enhanced in our MLP). Because we are doing this in hardware, we want to keep the activation function simple so I request for an ReLU which is created
+with another simple SV function that can be called in the code. So now the stubs that were function calls but not truly synthesizable are removed, I
+request the second and final projection layers of our MLP are designed. As we saw before we usually have 4 layers to this, but the original SV
+solution provided by ChatGPT only had 2, we obviously want to get the middle 2 hidden layers in as well. Now I have the system but one thing is bothering
+me, how do the weights and biases get programmed into our system?
 
+"because these all happen at the compute stage, how do we handle that issue? Where are our weights and biases for all three layers coming from? Since we load all positions at once is that a problem?"
+
+ChatGPT suggest this could be fixed overtime (not an acceptable solution in my opinion) or we can load and enable these values so that we can essentially
+tell the system when to start. Pretty simple idea, load enabled registers aren't breaking ground here and about the solution I would expect from ChatGPT, 
+and honestly one I would have come up with myself. So I have it generate this for me... and the damn latches are back. A couple prompts later (the larger
+the file gets, the less skilled ChatGPT is at handling it) and I have a solution I find acceptable. 
