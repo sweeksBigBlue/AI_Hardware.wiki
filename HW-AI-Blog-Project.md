@@ -976,6 +976,68 @@ This led me down a very bad idea of creating an ASIC first because it would also
 I don't want to spend to much time on this, since I didn't go this route for my design, but I think showing a few routes of this for how I got here will
 be insightful and interesting to see how bad I feel ChatGPT is at Verilog. I won't spend to much time on this, but will dig in a bit.
 
+ChatGPT begins by giving me the results we are going to lay out what it is going to accomplish. This is in the same chat from above where I was asking it
+to help me build the architectural hardware-software boundary for the project. ChatGPT gives the following guidelines it will follow and gives me also
+the outline of what the results should return.
+
+![SV outline](https://github.com/user-attachments/assets/af200c75-5a14-4276-a377-27a3259ee69f)
+
+```verilog
+output [31:0] rgb_sigma [N] = mlp(pos_enc[N], dir_enc[N]);
+```
+
+It further explains what this SystemVerilog code is actually doing (which is nice, it seems to be understanding that I need detailed reasoning for
+why it is doing something).
+
+![Output goal](https://github.com/user-attachments/assets/e8ac665f-0d78-44f9-9d84-485c68cacc42)
+
+A keen observer will notice that this doesn't actually line up. The `rgb_sigma` for example is 32-bt samples of N amount. So that works since each RGB
+and opacity value can be clued in as an 8-bit unsigned integer. But, the encodings are just plain values of amount N of single bits. This is not the
+64-bit values of N that ChatGPT thinks it is producing. Maybe we could address that later but I didn't notice it right away (I fell for the trap of
+turning off my brain). The best part to me is that it gave me an actual stub. So before I'm even looking at code I can look at the outline that ChatGPT
+wants to fill in with the code. This seems like a really good way to get understanding on the system (Yay ChatGPT!). However, what does this really
+look like? Well, let us find out.
+
+```verilog
+module mlp_accelerator #(
+    parameter integer IN_WIDTH = 32,         // Float width
+    parameter integer POS_DIM   = 63,        // Encoded position
+    parameter integer DIR_DIM   = 27,        // Encoded direction
+    parameter integer OUT_DIM   = 4,         // RGB + sigma
+    parameter integer SAMPLE_CNT = 65536     // Total points per frame
+)(
+    input  logic                   clk,
+    input  logic                   rst_n,
+
+    input  logic                   start,      // Trigger processing
+    output logic                   ready,      // Ready to accept data
+    output logic                   done,       // High when all output valid
+
+    // Data input
+    input  logic [IN_WIDTH-1:0]    pos_in [POS_DIM],
+    input  logic [IN_WIDTH-1:0]    dir_in [DIR_DIM],
+    input  logic                   in_valid,
+    output logic                   in_ready,
+
+    // Data output
+    output logic [IN_WIDTH-1:0]    out_rgb_sigma [OUT_DIM],
+    output logic                   out_valid,
+    input  logic                   out_ready
+);
+```
+
+Okay, so it is what it told me it would be, and look at that! The position encodings actually 63 bit values (why not 64 I don't know but that is a fairly
+simple mistake I could fix. Remember, this didn't work and I decided quickly to move on from this). Okay, we have an outline of what will eventually
+be a fruitless SystemVerilog module, but lets go a little further to show why I decided to move on to a different direction beyond just the code it is
+creating.
+
+"Let us flush out this SystemVerilog implementation for this stub"
+
+Which provided some good code, but unfortunately the memory did not keep track of it through many cycles so we will need to walk through it here, I will
+post a final product near the end of this as quickly as I can. This code had the common issue I am seeing with ChatGPT when it tries to use a hardware
+description language, IMPLIED LATCHES! We don't want that! So I ask ChatGPT to fix that for me.
+
+"we have some implicit latches in the last 4 always_ff blocks. Make sure we have an else or default condition for assignments before the if blocks"
 
 
 
