@@ -1317,3 +1317,9 @@ explore that solution space first.
 
 ![ADC/DAC basic measurements](https://github.com/user-attachments/assets/72453a8b-1ba6-448f-b8b3-affb62805eab)
 
+To make a long story short, NeuroSim for crossbar and ADC/DAC measurements was a complete failure for me. I forked the project thinking I would need to
+make it into a submodule to be used with my project. I tried following some of ChatGPTs suggested but they were just plain wrong. It clearly had no idea
+how the project worked, like at all. It hallucinated everything it gave me. File names, file structures, file operations. I used it to help me solve some
+small problems but my gosh was it bad at it. Nothing was working and there was a python portion that I didn't need and that ChatGPT didn't even know it
+existed. I got tired of feeding files into it, and decided to move on. I would take the other idea and come up with my own simulations!
+
