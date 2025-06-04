@@ -1323,3 +1323,4 @@ how the project worked, like at all. It hallucinated everything it gave me. File
 small problems but my gosh was it bad at it. Nothing was working and there was a python portion that I didn't need and that ChatGPT didn't even know it
 existed. I got tired of feeding files into it, and decided to move on. I would take the other idea and come up with my own simulations!
 
+"Yes lets start with a python simulation model, please break down exactly what each thing is doing in detail (at a minimum 3 paragraphs per point) with realistic delays and system analysis."
