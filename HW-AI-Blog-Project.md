@@ -1324,3 +1324,261 @@ small problems but my gosh was it bad at it. Nothing was working and there was a
 existed. I got tired of feeding files into it, and decided to move on. I would take the other idea and come up with my own simulations!
 
 "Yes lets start with a python simulation model, please break down exactly what each thing is doing in detail (at a minimum 3 paragraphs per point) with realistic delays and system analysis."
+
+Wonderful, it seems that ChatGPT is actually beginning to get what I am asking from it and is giving me logical analysis with easily cross referenced
+values so that I can validate what it is doing. I like this. For example after this prompt this is what ChatGPT provided me with so that I can see how
+it is going to do its DAC analysis.
+
+![DAC Result output](https://github.com/user-attachments/assets/9a7666c0-7e29-420c-9180-543a1c0919a7)
+![DAC timing](https://github.com/user-attachments/assets/4a709aaa-0727-4aaf-aaa9-29a5b8c0d9fb)
+
+This is great! Now we are cooking with smoke! (This took far too many days than I care to admit to). So we can see everything ChatGPT was producing for
+me below. We see that we are looking at about 30 ns worst case scenario through the ADC and DAC interfaces to the crossbar and roughly 2ns per crossbar
+element in a 128x256 (I will have much more than that but I can extrapolate a single cross bar based on our measurements and best case guesses from 
+what I have seen in the estimations). Below is an extensive capture of those measurements but now I have an idea of how we are going to build up these
+python scripts to do my calculations.
+
+![Xbar function](https://github.com/user-attachments/assets/76217da1-2a97-4639-ae8f-0ff17311a851)
+![Realistic xbar delays](https://github.com/user-attachments/assets/8de1aec3-526b-4f80-82df-f5e07c67c678)
+![ADC tradeoffs](https://github.com/user-attachments/assets/91d6b221-2f37-40bd-9f35-490c37a10852)
+![ADC delay](https://github.com/user-attachments/assets/29bf9630-502d-4bfe-b5bd-ad0448202af1)
+![Simulation](https://github.com/user-attachments/assets/38370766-2e07-4794-a8bb-8ff63faf9c98)
+
+Wonderful, this is what I want so let me tell ChatGPT that this is what I want.
+
+"Lets create a script file and lets make it handle batching"
+
+```python
+import numpy as np
+import pandas as pd
+
+# System constants for realistic modeling (in nanoseconds and picojoules)
+DAC_LATENCY_PER_BIT_NS = 0.4
+DAC_ENERGY_PER_BIT_PJ = 0.01
+
+ADC_LATENCY_PER_BIT_NS = 1.0
+ADC_ENERGY_PER_BIT_PJ = 0.05
+
+CROSSBAR_LATENCY_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+
+def simulate_crossbar_mlp(input_batch, weight_matrices, dac_bits=10, adc_bits=10):
+    batch_size = input_batch.shape[0]
+    total_latency = 0
+    total_energy = 0
+    activations = input_batch
+    layer_breakdown = []
+
+    for idx, weights in enumerate(weight_matrices):
+        N, M = weights.shape
+
+        dac_latency = dac_bits * DAC_LATENCY_PER_BIT_NS
+        dac_energy = batch_size * N * dac_bits * DAC_ENERGY_PER_BIT_PJ
+
+        crossbar_latency = CROSSBAR_LATENCY_NS
+        avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+        crossbar_energy = (batch_size * N * M *
+                           (CROSSBAR_VOLTAGE ** 2) *
+                           avg_conductance *
+                           (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12
+
+        adc_latency = adc_bits * ADC_LATENCY_PER_BIT_NS
+        adc_energy = batch_size * M * adc_bits * ADC_ENERGY_PER_BIT_PJ
+
+        layer_latency = dac_latency + crossbar_latency + adc_latency
+        layer_energy = dac_energy + crossbar_energy + adc_energy
+
+        total_latency += layer_latency
+        total_energy += layer_energy
+
+        activations = np.dot(activations, weights)
+
+        layer_breakdown.append({
+            'layer': idx + 1,
+            'input_dim': N,
+            'output_dim': M,
+            'batch_size': batch_size,
+            'dac_latency_ns': dac_latency,
+            'crossbar_latency_ns': crossbar_latency,
+            'adc_latency_ns': adc_latency,
+            'total_latency_ns': layer_latency,
+            'dac_energy_pj': dac_energy,
+            'crossbar_energy_pj': crossbar_energy,
+            'adc_energy_pj': adc_energy,
+            'total_energy_pj': layer_energy
+        })
+
+    return total_latency, total_energy, layer_breakdown
+
+def main():
+    np.random.seed(0)
+    input_dim = 84
+    batch_size = 8
+    input_batch = np.random.rand(batch_size, input_dim)
+
+    weight_matrices = [
+        np.random.rand(84, 256),
+        np.random.rand(256, 256),
+        np.random.rand(256, 4)
+    ]
+
+    total_latency, total_energy, breakdown = simulate_crossbar_mlp(input_batch, weight_matrices)
+    df = pd.DataFrame(breakdown)
+    print(df.to_string(index=False))
+    print(f"\nTotal Latency: {total_latency:.2f} ns")
+    print(f"Total Energy: {total_energy:.2f} pJ")
+
+if __name__ == "__main__":
+    main()
+```
+
+Wonderful! And this produces a nice complex table.
+
+![Crossbar table simulation](https://github.com/user-attachments/assets/d651fa02-ac97-4894-bc2a-5c92b12b8fe9)
+
+This is good, but I'm a visual learner, so I would like to get some visualization here.
+
+"I would like to add visualization and for this to run batches if possible."
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Constants for realistic analog hardware
+DAC_LATENCY_PER_BIT_NS = 0.4
+DAC_ENERGY_PER_BIT_PJ = 0.01
+ADC_LATENCY_PER_BIT_NS = 1.0
+ADC_ENERGY_PER_BIT_PJ = 0.05
+CROSSBAR_LATENCY_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+
+def simulate_crossbar_mlp(input_batch, weight_matrices, dac_bits=10, adc_bits=10):
+    batch_size = input_batch.shape[0]
+    total_latency = 0
+    total_energy = 0
+    activations = input_batch
+    layer_breakdown = []
+
+    for idx, weights in enumerate(weight_matrices):
+        N, M = weights.shape
+        dac_latency = dac_bits * DAC_LATENCY_PER_BIT_NS
+        dac_energy = batch_size * N * dac_bits * DAC_ENERGY_PER_BIT_PJ
+        crossbar_latency = CROSSBAR_LATENCY_NS
+        avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+        crossbar_energy = (batch_size * N * M * (CROSSBAR_VOLTAGE ** 2) * avg_conductance * (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12
+        adc_latency = adc_bits * ADC_LATENCY_PER_BIT_NS
+        adc_energy = batch_size * M * adc_bits * ADC_ENERGY_PER_BIT_PJ
+
+        layer_latency = dac_latency + crossbar_latency + adc_latency
+        layer_energy = dac_energy + crossbar_energy + adc_energy
+
+        total_latency += layer_latency
+        total_energy += layer_energy
+
+        activations = np.dot(activations, weights)
+
+        layer_breakdown.append({
+            'Layer': f'Layer {idx + 1}',
+            'DAC Latency (ns)': dac_latency,
+            'Crossbar Latency (ns)': crossbar_latency,
+            'ADC Latency (ns)': adc_latency,
+            'Total Latency (ns)': layer_latency,
+            'DAC Energy (pJ)': dac_energy,
+            'Crossbar Energy (pJ)': crossbar_energy,
+            'ADC Energy (pJ)': adc_energy,
+            'Total Energy (pJ)': layer_energy
+        })
+
+    return total_latency, total_energy, pd.DataFrame(layer_breakdown)
+
+def visualize_breakdown(df, prefix="batch_8"):
+    df.set_index('Layer', inplace=True)
+    latency_df = df[['DAC Latency (ns)', 'Crossbar Latency (ns)', 'ADC Latency (ns)']]
+    energy_df = df[['DAC Energy (pJ)', 'Crossbar Energy (pJ)', 'ADC Energy (pJ)']]
+
+    latency_df.plot(kind='bar', stacked=True, title='Latency Breakdown per Layer')
+    plt.ylabel('Latency (ns)')
+    plt.tight_layout()
+    plt.savefig(f"{prefix}_latency.png")
+    plt.close()
+
+    energy_df.plot(kind='bar', stacked=True, title='Energy Breakdown per Layer')
+    plt.ylabel('Energy (pJ)')
+    plt.tight_layout()
+    plt.savefig(f"{prefix}_energy.png")
+    plt.close()
+
+def main():
+    np.random.seed(0)
+    input_dim = 84
+    batch_sizes = [128, 512, 1024, 2048]
+    all_results = []
+
+    for batch_size in batch_sizes:
+        input_batch = np.random.rand(batch_size, input_dim)
+        weight_matrices = [
+            np.random.rand(84, 256),
+            np.random.rand(256, 256),
+            np.random.rand(256, 4)
+        ]
+
+        total_latency, total_energy, breakdown_df = simulate_crossbar_mlp(input_batch, weight_matrices)
+        all_results.append({
+            'Batch Size': batch_size,
+            'Total Latency (ns)': total_latency,
+            'Total Energy (pJ)': total_energy
+        })
+
+        print(f"\n=== Batch Size: {batch_size} ===")
+        print(breakdown_df.to_string(index=False))
+
+        if batch_size == 1024:
+            visualize_breakdown(breakdown_df, prefix="batch_8")
+
+    summary_df = pd.DataFrame(all_results)
+    print("\n=== Summary Across Batch Sizes ===")
+    print(summary_df.to_string(index=False))
+
+    summary_df.plot(x='Batch Size', y='Total Latency (ns)', marker='o')
+    plt.title('Latency vs Batch Size')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("batch_scaling_summary.png")
+    plt.close()
+
+if __name__ == "__main__":
+    main()
+```
+
+Which produced the following graphs
+
+![graph 1](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output%20(1).png)
+![graph 2](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output%20(2).png)
+![graph 3](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output.png)
+![batchE](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_energy.png)
+![batchL](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_latency.png)
+![batchT](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_scaling_summary.png)
+
+Okay, so these give me some ideas of energy and timing representation of these systems against typical batch runs. But this might be more than I really
+need because how will I compare this to a SPICE run? Really, I'm looking for latency here. I want to speed things up, make it better. So how am I going
+to do this with these graphs? Feels a bit too noisy. So I decide to fix that.
+
+"I only care about latency for the batch_scaling_summary.png, can you add that please? Keep the .png names the same please."
+
+
+
+
+
+
+
+
+
+
+
