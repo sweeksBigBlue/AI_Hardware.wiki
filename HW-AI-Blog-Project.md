@@ -2500,3 +2500,9 @@ Okay, now I have a fully commented and readable file! Now lets run this...and it
 ![First Failure1](https://github.com/user-attachments/assets/7d301ab1-7eec-4fae-94ec-15bd107ce0b9)
 ![First Failure2](https://github.com/user-attachments/assets/666f3103-a95d-40b6-81f4-93ce8771fc17)
 ![First Failure3](https://github.com/user-attachments/assets/29479aa0-036b-4633-a110-6932dfb19b09)
+
+Okay so I'm seeing latency measurement failures and it looks like that ChatGPT is pointing me to measuring the input and output voltages to get a better
+idea of what the signals look like. Seems like ChatGPT is suspecting that we are not meeting our arbitrary risetime on the output or our input has bad
+behavior on the pulses we are sending. So I start with the input providing the debug screenshot to ChatGPT.
+
+![V(in)](https://github.com/user-attachments/assets/401c0d7b-dc6c-4b2c-a8f4-c7506f24a711)
