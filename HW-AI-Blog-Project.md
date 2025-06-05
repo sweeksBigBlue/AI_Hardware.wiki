@@ -2433,3 +2433,8 @@ too!
 
 "I need your help. You gave me a 256x256 memristor crossbar to help with my NeRF analog design. However, it is just probing voltages. Now I need a 256x256 LTSpice simulation that gives us just the latency measurements. I don't need the measurements of the voltages. Can you provide that? Here is the link to the last file you gave me as reference (hopefully you remember our NeRF work from the last couple weeks)"
 
+ChatGPT gives me quite a wall of text.
+
+![remember1](https://github.com/user-attachments/assets/34a50e6e-3592-48e4-9a6b-f1dadb8836d9)
+![remember2](https://github.com/user-attachments/assets/93ff808b-47fa-4860-b07a-ea4daecd967a)
+![remember3](https://github.com/user-attachments/assets/db8dea9e-7c94-4c8f-a870-dfcf2aa64d32)
