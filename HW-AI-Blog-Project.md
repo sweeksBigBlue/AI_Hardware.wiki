@@ -2499,8 +2499,4 @@ Okay, now I have a fully commented and readable file! Now lets run this...and it
 
 ![First Failure1](https://github.com/user-attachments/assets/7d301ab1-7eec-4fae-94ec-15bd107ce0b9)
 ![First Failure2](https://github.com/user-attachments/assets/666f3103-a95d-40b6-81f4-93ce8771fc17)
-![First Failure3](https://github.com/user-attachments/assets/10d2bb80-4efd-4cb8-ae9e-f11b0a8b887d)
-
-
-
-
+![First Failure3](https://github.com/user-attachments/assets/29479aa0-036b-4633-a110-6932dfb19b09)
