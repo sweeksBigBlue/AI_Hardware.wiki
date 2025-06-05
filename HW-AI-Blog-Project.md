@@ -1562,15 +1562,33 @@ Which produced the following graphs
 ![graph 1](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output%20(1).png)
 ![graph 2](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output%20(2).png)
 ![graph 3](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/output.png)
-![batchE](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_energy.png)
-![batchL](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_latency.png)
-![batchT](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_scaling_summary.png)
 
 Okay, so these give me some ideas of energy and timing representation of these systems against typical batch runs. But this might be more than I really
 need because how will I compare this to a SPICE run? Really, I'm looking for latency here. I want to speed things up, make it better. So how am I going
 to do this with these graphs? Feels a bit too noisy. So I decide to fix that.
 
 "I only care about latency for the batch_scaling_summary.png, can you add that please? Keep the .png names the same please."
+
+I do not have the old latency + energy measurements but I did get the correct values more representative of what I was looking for which were provided
+here below.
+
+![batchE](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_energy.png)
+![batchL](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_latency.png)
+![batchT](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_scaling_summary.png)
+
+Okay, I did get the results I was looking for. That is good! But I asked for batches for my python simulation, but I didn't really take the time to
+understand what batches are here (or worse I may have made the wrong assumption it was different runs with different parameters)! So I should clarify
+that before moving forward so I'm not just stuck doing the wrong thing without even knowing it. So lets ask the LLM what it is actually doing with the
+batches rather than me guessing at it.
+
+"What are the batch sizes representing?"
+
+I'm not sure I can summarize ChatGPT better and not sure I should, so instead I will present below in full what its response was.
+
+![Analog Batch](https://github.com/user-attachments/assets/23e37a17-8597-4d16-8750-ffbae08508aa)
+![Analog Batch 2](https://github.com/user-attachments/assets/883bbc95-6972-421e-84b8-d9556c3cfd61)
+
+
 
 
 
