@@ -2043,4 +2043,97 @@ First ChatGPT responded with the code and its actual inner workings
 
 ![What is happening](https://github.com/user-attachments/assets/e6056de2-a423-474f-9c97-b8cae5857891)
 
+Okay that is simple enough but that doesn't explain for me why the graph is flat. I want to confirm what the machine is thinking to what my analysis of
+the data is. I don't want to move forward and have the same failed experience I had with the SystemVerilog modules I tried to build. So this is what
+the LLM (ChatGPT) has to say about the flat line across batches.
+
+![Why batch latency is flat for no-linear behavior](https://github.com/user-attachments/assets/ba26ffe2-7a7a-4ab0-afd9-59a92cea8072)
+
+Perfect, this matches up with my intuition of what I thought should happen and what the results are giving me. Great, now lets add noise to the system.
+Ideally noise should affect energy and accuracy and latency (since current is current we've just added perturbation to it). So let us add that in here
+and see what the graphs tell us.
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Constants
+CROSSBAR_LATENCY_NS = 2.0
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+
+# Nonlinear latency models
+def nonlinear_dac_latency(bits):
+    return bits ** 1.05 * 0.4
+
+def nonlinear_adc_latency(bits):
+    if bits <= 6:
+        return bits * 1.0
+    else:
+        return 6 + (bits - 6) ** 1.5
+
+# Simulate a single layer with noise
+def simulate_layer_with_noise(N, M, batch_size, dac_bits, adc_bits, noise_std):
+    # Latency
+    dac_latency = nonlinear_dac_latency(dac_bits)
+    crossbar_latency = CROSSBAR_LATENCY_NS
+    adc_latency = nonlinear_adc_latency(adc_bits)
+    total_latency = dac_latency + crossbar_latency + adc_latency
+
+    # Energy with perturbation
+    avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+    perturbation_factor = 1 + np.random.normal(0, noise_std)
+    crossbar_energy = (batch_size * N * M *
+                       (CROSSBAR_VOLTAGE ** 2) *
+                       avg_conductance *
+                       (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12 * perturbation_factor
+
+    return total_latency, crossbar_energy
+
+# Sweep across noise levels
+noise_levels = np.linspace(0.0, 0.2, 10)
+batch_size = 1024
+dac_bits = 10
+adc_bits = 10
+
+layer_shapes = [(84, 256), (256, 256), (256, 4)]
+results = []
+
+for noise in noise_levels:
+    total_latency = 0
+    total_energy = 0
+    for N, M in layer_shapes:
+        layer_latency, layer_energy = simulate_layer_with_noise(N, M, batch_size, dac_bits, adc_bits, noise)
+        total_latency += layer_latency
+        total_energy += layer_energy
+    results.append((noise, total_latency, total_energy))
+
+results = np.array(results)
+
+# Plotting
+plt.figure()
+plt.plot(results[:, 0], results[:, 1], marker='o', label="Total Latency (ns)")
+plt.title("Latency vs Noise Std. Dev. (batch=1024)")
+plt.xlabel("Noise Std. Dev.")
+plt.ylabel("Latency (ns)")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.savefig("latency_vs_noise.png")
+
+plt.figure()
+plt.plot(results[:, 0], results[:, 2], marker='s', label="Total Energy (pJ)", color='orange')
+plt.title("Energy vs Noise Std. Dev. (batch=1024)")
+plt.xlabel("Noise Std. Dev.")
+plt.ylabel("Energy (pJ)")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.savefig("energy_vs_noise.png")
+```
+
+![Plot 1](https://github.com/user-attachments/assets/ba0da720-d8e2-46b0-8398-6403f7e5ab88)
+
 
