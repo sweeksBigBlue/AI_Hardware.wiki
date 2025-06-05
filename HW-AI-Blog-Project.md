@@ -2028,3 +2028,19 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+Giving the same graph as above:
+
+![Duplicate latency](https://github.com/user-attachments/assets/ab854cfb-711e-4298-8c23-8353e13e28f6)
+
+Now I noticed it didn't change the title but this looks exactly the same. Should I be seeing a difference? Part of me thinks no since the non-linearity
+should not be affected since once we have our set latency it should hold, also our ADC/DACs are not that big of a hit compared to the size. So let me
+ask. (Note: it did shift up, but its flat across batches)
+
+"This is the total through all the cross-bars from the above script? help explain this to me please in detail."
+
+First ChatGPT responded with the code and its actual inner workings
+
+![What is happening](https://github.com/user-attachments/assets/e6056de2-a423-474f-9c97-b8cae5857891)
+
+
