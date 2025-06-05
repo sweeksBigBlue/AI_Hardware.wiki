@@ -2376,11 +2376,49 @@ Below are the responses given by my grand robot that is starting to feel like my
 ![LTSpice2](https://github.com/user-attachments/assets/4b3c09e2-88be-49eb-81f6-b869e693b799)
 ![LTSpice3](https://github.com/user-attachments/assets/8f9131c2-f3ac-4155-8abf-e63de8c03a4a)
 
-Hey, look it is a nice even response of 5 (kind of annoying) but that is funny. 
+Hey, look it is a nice even response of 5 (kind of annoying) but that is funny. But this seems reasonable to me, this is where I want to be and I'm
+remembering how I used to mess around with the SPICE simulator. So I need to take this further and really get a 256x256 working. I could get the
+latency simulation up and running but I want to start with the just a normal simulation so that I can verify that behavior looks correct so I ask for the netlist! (Note: I will only be pasting the links to the final Netlist used. This is done to avoid wrecking my repo with massive netlist that didn't
+work and weren't up to speed. I needed Git LFS to be able to handle these files and prefer not having such massive repos in my repository. Thank you
+for understanding and sorry for the wall of text with very little visual information of boring netlist. Now back to regular viewing pleasure!)
 
+"Yes, let us start with this"
 
+So I get a 256x256 netlist from ChatGPT and I go run it! And...what is this?
+```text
+C:\Users\sweeks\Downloads\nerf_crossbar_256x256_annotated.net(270): Expected device instantiation or directive here.
+.probe V(col0)                ; Probe output voltage
+^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_256x256_annotated.net(272): Expected device instantiation or directive here.
+.probe V(col1)                ; Probe output voltage
+^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_256x256_annotated.net(274): Expected device instantiation or directive here.
+.probe V(col2)                ; Probe output voltage
+^^^^^^^^^^^^^^
+```
+And this is just as simple paste in of the errors, it goes on for 256x256 connections! So I ask ChatGPT what is going on. I want to be able to probe
+the system and this isn't great. It also takes minutes to run the simulation and graph results, so this isn't good for me. So why did we hit this? Well
+ChatGPT gives me the following reasons:
 
+(1) LTSpice doesn't support the .probe syntax. This is an NSpice and HSpice construct. I have no idea why it generated it then? We are not off to a great
+start.
 
+(2) It used a library file for the memristor that doesn't exist. Anywhere. It is not an LTSpice library and I can't find any sort of library to download
+that can solve this problem. In fact, I couldn't find a representation anywhere (I would like to note here that much later in the trimester Dr. Christof
+did provide one, but at the time I did not know where one existed or how to get it).
 
+So those are the major problems I found when running my simulation. So I began asking ChatGPT about number 2 (number 1 SHOULD be an easy fix for the LLM). And it turns out, no, it is very hard to get these. I can make them myself or I can download them from links that are very clearly hallucinated
+by ChatGPT. This is not going great. So I instead flip around and ask it if we need them? Maybe we can just do a simple resistor for our crossbar as a 
+first approximation and if we have time (I didn't) I could go back and try to find a true memristor. So we won't have state and non-linearity in our
+behavior but that is something we can move past. So now that I know I've added further limitations to my simulation I request this.
 
+"Okay, fix the prob issues and lets make our own idealized resistor approximation sub circuit for our memristor model (I can't find a memristor library for LTSpice and what you gave me doesn't work)"
 
+AND it edits the wrong thing and doesn't give me out good data. Well that is a problem. So I feed it the originally wrong 256x256 it made and ask it to
+fix the probe errors with the ideal resistor that will replace the memristor for the crossbar and I get the results I expect (but boy does this take a 
+long time). [here is the link to the netlist for the working 256x256 voltage maeasurements](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_latency_256x256_FIXED_SUBCKT.net) which produces a result that looks
+like this
+
+![Net result](https://github.com/user-attachments/assets/109e5f1b-e15a-4d5a-964b-3d1e2647716f)
+
+I check with ChatGPT if this result looks correct.
