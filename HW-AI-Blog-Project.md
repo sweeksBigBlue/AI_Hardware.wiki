@@ -2506,3 +2506,33 @@ idea of what the signals look like. Seems like ChatGPT is suspecting that we are
 behavior on the pulses we are sending. So I start with the input providing the debug screenshot to ChatGPT.
 
 ![V(in)](https://github.com/user-attachments/assets/401c0d7b-dc6c-4b2c-a8f4-c7506f24a711)
+
+So ChatGPT is telling me that this looks good which makes sense, we are seeing it rise to 1V like the input directive says (I can solve this myself but
+I'm trying to use the LLM to solve these problems and guide it to where it needs to get to). So that is good, and that looks correct. So I give it the
+y column measurements (3) and this is the look and response it gives me. (make note we are looking for 90% of the rise of the 0.5 V pulse and you will
+see a large discrepancy).
+
+![Output](https://github.com/user-attachments/assets/2428188c-6b6d-4a42-a263-9ee19cd82c4b)
+![Output Error Reasoning](https://github.com/user-attachments/assets/e7248557-7f3c-4bb7-81aa-48a39dbb48b2)
+![Possible Fix](https://github.com/user-attachments/assets/9a5f00c9-df79-408e-9449-ca39fb24dc30)
+
+So we can see that for our total output we are expecting 90mV but are seeing 3.6mV! This is because we are using an ideal model of a long chain with
+very little current generated. So the simulation model is showing way more loss than expected! So there is way more resistance in the model than it was
+expecting (note I do not have the transducer amplifiers in here not thinking I'd need them and knowing we can adjust their slew rate as needed when we
+design these chips. That could change this simulation but for a simple simulation model I am ignoring them for now). Okay, so we can lower the measuring
+value for the transience and lowering the timing, so I ask it to just lower the resistance.
+
+"Lets reduce the Rmem to 1k too in the file"
+
+And our results looks correct!
+
+![Expected results](https://github.com/user-attachments/assets/3b472181-e3a2-4127-9cca-24351afb3714)
+
+So now we have a correct running transience model in our simulator that fully runs. So I have a working model that is good! So I give the logs to ChatGPT
+and ask it to run measurements on it so I can see what the latency looks like.
+
+"Here is the log file, give me a snippet description of the results summarization.
+
+Also give me a graph of the latency for each column and the total latency through the cross bar we have."
+
+
