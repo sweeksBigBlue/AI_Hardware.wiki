@@ -1574,7 +1574,6 @@ here below.
 
 ![batchE](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_energy.png)
 ![batchL](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_8_latency.png)
-![batchT](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_scaling_summary.png)
 
 Okay, I did get the results I was looking for. That is good! But I asked for batches for my python simulation, but I didn't really take the time to
 understand what batches are here (or worse I may have made the wrong assumption it was different runs with different parameters)! So I should clarify
@@ -1587,6 +1586,351 @@ I'm not sure I can summarize ChatGPT better and not sure I should, so instead I 
 
 ![Analog Batch](https://github.com/user-attachments/assets/23e37a17-8597-4d16-8750-ffbae08508aa)
 ![Analog Batch 2](https://github.com/user-attachments/assets/883bbc95-6972-421e-84b8-d9556c3cfd61)
+
+Okay so it is supposed to represent Rays that are coming into the system. [1, 8, 16, 32, 64] are not a good representation of the amount of arrays we
+should be expecting to process in our simple NeRF. We are probably going to be processing at least a couple of Ki of ray data per inference forward
+pass. So I should make that more representative so lets get that.
+
+"Can we make the batch sizes in our simulator code representative of what we expect to see from our NeRF scripts have shown?"
+
+This is good for the LLM to help me flush this out and it definitely comes back with the correct expectations of what I wanted. It is now going to do
+batches of [128, 256, 512, 1024, 2048]. So that should be more reasonable for an edge device. It could go up to 4Ki of rays but I do want to be power
+aware and I won't really have a good way of analyzing that, so I must keep that in mind and make educated guesses on what can be done. So 2Ki seems fine
+for the stated goal of this project. This gives me the following outline of code.
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Constants for realistic analog hardware
+DAC_LATENCY_PER_BIT_NS = 0.4
+DAC_ENERGY_PER_BIT_PJ = 0.01
+ADC_LATENCY_PER_BIT_NS = 1.0
+ADC_ENERGY_PER_BIT_PJ = 0.05
+CROSSBAR_LATENCY_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+
+def simulate_crossbar_mlp(input_batch, weight_matrices, dac_bits=10, adc_bits=10):
+    batch_size = input_batch.shape[0]
+    total_latency = 0
+    total_energy = 0
+    activations = input_batch
+    layer_breakdown = []
+
+    for idx, weights in enumerate(weight_matrices):
+        N, M = weights.shape
+        dac_latency = dac_bits * DAC_LATENCY_PER_BIT_NS
+        dac_energy = batch_size * N * dac_bits * DAC_ENERGY_PER_BIT_PJ
+        crossbar_latency = CROSSBAR_LATENCY_NS
+        avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+        crossbar_energy = (batch_size * N * M * (CROSSBAR_VOLTAGE ** 2) * avg_conductance * (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12
+        adc_latency = adc_bits * ADC_LATENCY_PER_BIT_NS
+        adc_energy = batch_size * M * adc_bits * ADC_ENERGY_PER_BIT_PJ
+
+        layer_latency = dac_latency + crossbar_latency + adc_latency
+        layer_energy = dac_energy + crossbar_energy + adc_energy
+
+        total_latency += layer_latency
+        total_energy += layer_energy
+
+        activations = np.dot(activations, weights)
+
+        layer_breakdown.append({
+            'Layer': f'Layer {idx + 1}',
+            'DAC Latency (ns)': dac_latency,
+            'Crossbar Latency (ns)': crossbar_latency,
+            'ADC Latency (ns)': adc_latency,
+            'Total Latency (ns)': layer_latency,
+            'DAC Energy (pJ)': dac_energy,
+            'Crossbar Energy (pJ)': crossbar_energy,
+            'ADC Energy (pJ)': adc_energy,
+            'Total Energy (pJ)': layer_energy
+        })
+
+    return total_latency, total_energy, pd.DataFrame(layer_breakdown)
+
+def visualize_breakdown(df, prefix="batch_8"):
+    df.set_index('Layer', inplace=True)
+    latency_df = df[['DAC Latency (ns)', 'Crossbar Latency (ns)', 'ADC Latency (ns)']]
+    energy_df = df[['DAC Energy (pJ)', 'Crossbar Energy (pJ)', 'ADC Energy (pJ)']]
+
+    latency_df.plot(kind='bar', stacked=True, title='Latency Breakdown per Layer')
+    plt.ylabel('Latency (ns)')
+    plt.tight_layout()
+    plt.savefig(f"{prefix}_latency.png")
+    plt.close()
+
+    energy_df.plot(kind='bar', stacked=True, title='Energy Breakdown per Layer')
+    plt.ylabel('Energy (pJ)')
+    plt.tight_layout()
+    plt.savefig(f"{prefix}_energy.png")
+    plt.close()
+
+def main():
+    np.random.seed(0)
+    input_dim = 84
+    batch_sizes = [128, 512, 1024, 2048]
+    all_results = []
+
+    for batch_size in batch_sizes:
+        input_batch = np.random.rand(batch_size, input_dim)
+        weight_matrices = [
+            np.random.rand(84, 256),
+            np.random.rand(256, 256),
+            np.random.rand(256, 4)
+        ]
+
+        total_latency, total_energy, breakdown_df = simulate_crossbar_mlp(input_batch, weight_matrices)
+        all_results.append({
+            'Batch Size': batch_size,
+            'Total Latency (ns)': total_latency,
+            'Total Energy (pJ)': total_energy
+        })
+
+        print(f"\n=== Batch Size: {batch_size} ===")
+        print(breakdown_df.to_string(index=False))
+
+        if batch_size == 1024:
+            visualize_breakdown(breakdown_df, prefix="batch_8")
+
+    summary_df = pd.DataFrame(all_results)
+    print("\n=== Summary Across Batch Sizes ===")
+    print(summary_df.to_string(index=False))
+
+    summary_df.plot(x='Batch Size', y='Total Latency (ns)', marker='o')
+    plt.title('Latency vs Batch Size')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("batch_scaling_summary.png")
+    plt.close()
+
+if __name__ == "__main__":
+    main()
+```
+
+And now I can get the following data out for my simulation
+
+![accurate batching](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/batch_scaling_summary.png)
+
+Wonderful! This is what I wanted! Now we have some elements and measurements for the crossbar system (DAC--> Xbar --> ADC) so lets start doing some
+pinpoint measuring on the ADC/DACs. It SHOULDN'T affect latency and throughput for our system, but I don't want to leave anything to chance.
+
+"Awesome! Okay, lets adjust our script (or create a new one) to sweep ADC/DAC bits to see our latency improvements and other changes that might be useful for our analog chip."
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Constants for realistic analog hardware
+DAC_LATENCY_PER_BIT_NS = 0.4
+DAC_ENERGY_PER_BIT_PJ = 0.01
+ADC_LATENCY_PER_BIT_NS = 1.0
+ADC_ENERGY_PER_BIT_PJ = 0.05
+CROSSBAR_LATENCY_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+
+batch_size = 1024
+input_dim = 84
+
+weight_matrices = [
+    np.random.rand(84, 256),
+    np.random.rand(256, 256),
+    np.random.rand(256, 4)
+]
+
+def nonlinear_dac_latency(bits):
+    return DAC_LATENCY_PER_BIT_NS * bits ** 1.05
+
+def nonlinear_adc_latency(bits):
+    if bits <= 6:
+        return ADC_LATENCY_PER_BIT_NS * bits
+    else:
+        return 6 * ADC_LATENCY_PER_BIT_NS + ((bits - 6) ** 1.5)
+
+def simulate(dac_bits, adc_bits):
+    input_batch = np.random.rand(batch_size, input_dim)
+    total_latency = 0
+    total_energy = 0
+    activations = input_batch
+
+    for weights in weight_matrices:
+        N, M = weights.shape
+        dac_latency = nonlinear_dac_latency(dac_bits)
+        dac_energy = batch_size * N * dac_bits * DAC_ENERGY_PER_BIT_PJ
+        crossbar_latency = CROSSBAR_LATENCY_NS
+        avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+        crossbar_energy = (batch_size * N * M * (CROSSBAR_VOLTAGE ** 2) * avg_conductance * (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12
+        adc_latency = nonlinear_adc_latency(adc_bits)
+        adc_energy = batch_size * M * adc_bits * ADC_ENERGY_PER_BIT_PJ
+
+        total_latency += dac_latency + crossbar_latency + adc_latency
+        total_energy += dac_energy + crossbar_energy + adc_energy
+
+        activations = np.dot(activations, weights)
+
+    return total_latency, total_energy
+
+def main():
+    sweep_bits = range(2, 13)
+    results = []
+
+    for bits in sweep_bits:
+        latency, energy = simulate(dac_bits=bits, adc_bits=bits)
+        results.append({
+            'Resolution (bits)': bits,
+            'Total Latency (ns)': latency,
+            'Total Energy (pJ)': energy
+        })
+
+    df = pd.DataFrame(results)
+    print(df.to_string(index=False))
+
+    df.plot(x='Resolution (bits)', y='Total Latency (ns)', marker='o', title='Latency vs DAC/ADC Resolution')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("latency_vs_bits.png")
+    plt.close()
+
+    df.plot(x='Resolution (bits)', y='Total Energy (pJ)', marker='o', title='Energy vs DAC/ADC Resolution')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("energy_vs_bits.png")
+    plt.close()
+
+if __name__ == "__main__":
+    main()
+```
+
+At first glance this looks fine, but there is a problem:
+![Linear sweep](https://github.com/user-attachments/assets/e02c7fe2-7668-4f18-bd6a-82a7d89ee509)
+
+That is linear! Remember I had it give me the equations beforehand above on how we would be mathematically representing these analysis. The math
+specifically shows a non-linear pattern. So We should see a non-linear growth here and we don't. So this graph and the associated python code with it
+can't be considered usable. We need something real, something I can actually see real measurements from that we can compare. So I need to double check
+with ChatGPT on why I got a linear plot for a non-linear problem.
+
+"This looks linear, I thought we should see non-linear growth?"
+
+And sure enough, ChatGPT agrees. It clearly went with the path of least resistance to come up with this graph (not a big deal) but it recognizes the problem.
+
+![Why it isn't linear](https://github.com/user-attachments/assets/da874261-8d1f-4bb9-875d-d985ee9738a7)
+
+Perfect, it even suggest code fixes.
+
+```python
+dac_latency = 0.4 * dac_bits ** 1.1
+adc_latency = 1.0 * adc_bits ** 1.2
+
+if adc_bits <= 6:
+    adc_latency = adc_bits * 1.0
+else:
+    adc_latency = 6 + (adc_bits - 6) ** 1.5  # saturation + overhead
+```
+
+So we can see non-linear growth and saturation with ADC of bits value greater than 6 as expected (we would implement this 10 or 12 bits deep after all).
+So now I want this for the actual simulation so I request ChatGPT to make these changes.
+
+"Yes, we want to be as realistic as possible and add non-linear latency models to our simulator"
+
+And it gives the following results:
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Constants for realistic analog hardware
+DAC_LATENCY_PER_BIT_NS = 0.4
+DAC_ENERGY_PER_BIT_PJ = 0.01
+ADC_LATENCY_PER_BIT_NS = 1.0
+ADC_ENERGY_PER_BIT_PJ = 0.05
+CROSSBAR_LATENCY_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+CROSSBAR_VOLTAGE = 0.5
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+
+batch_size = 1024
+input_dim = 84
+
+weight_matrices = [
+    np.random.rand(84, 256),
+    np.random.rand(256, 256),
+    np.random.rand(256, 4)
+]
+
+def nonlinear_dac_latency(bits):
+    return DAC_LATENCY_PER_BIT_NS * bits ** 1.05
+
+def nonlinear_adc_latency(bits):
+    if bits <= 6:
+        return ADC_LATENCY_PER_BIT_NS * bits
+    else:
+        return 6 * ADC_LATENCY_PER_BIT_NS + ((bits - 6) ** 1.5)
+
+def simulate(dac_bits, adc_bits):
+    input_batch = np.random.rand(batch_size, input_dim)
+    total_latency = 0
+    total_energy = 0
+    activations = input_batch
+
+    for weights in weight_matrices:
+        N, M = weights.shape
+        dac_latency = nonlinear_dac_latency(dac_bits)
+        dac_energy = batch_size * N * dac_bits * DAC_ENERGY_PER_BIT_PJ
+        crossbar_latency = CROSSBAR_LATENCY_NS
+        avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+        crossbar_energy = (batch_size * N * M * (CROSSBAR_VOLTAGE ** 2) * avg_conductance * (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12
+        adc_latency = nonlinear_adc_latency(adc_bits)
+        adc_energy = batch_size * M * adc_bits * ADC_ENERGY_PER_BIT_PJ
+
+        total_latency += dac_latency + crossbar_latency + adc_latency
+        total_energy += dac_energy + crossbar_energy + adc_energy
+
+        activations = np.dot(activations, weights)
+
+    return total_latency, total_energy
+
+def main():
+    sweep_bits = range(2, 13)
+    results = []
+
+    for bits in sweep_bits:
+        latency, energy = simulate(dac_bits=bits, adc_bits=bits)
+        results.append({
+            'Resolution (bits)': bits,
+            'Total Latency (ns)': latency,
+            'Total Energy (pJ)': energy
+        })
+
+    df = pd.DataFrame(results)
+    print(df.to_string(index=False))
+
+    df.plot(x='Resolution (bits)', y='Total Latency (ns)', marker='o', title='Latency vs DAC/ADC Resolution')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("latency_vs_bits.png")
+    plt.close()
+
+    df.plot(x='Resolution (bits)', y='Total Energy (pJ)', marker='o', title='Energy vs DAC/ADC Resolution')
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("energy_vs_bits.png")
+    plt.close()
+
+if __name__ == "__main__":
+    main()
+```
+
+![non-linear sweep](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/latency_vs_bits.png)
 
 
 
