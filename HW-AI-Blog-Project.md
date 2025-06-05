@@ -2416,7 +2416,7 @@ behavior but that is something we can move past. So now that I know I've added f
 
 AND it edits the wrong thing and doesn't give me out good data. Well that is a problem. So I feed it the originally wrong 256x256 it made and ask it to
 fix the probe errors with the ideal resistor that will replace the memristor for the crossbar and I get the results I expect (but boy does this take a 
-long time). [here is the link to the netlist for the working 256x256 voltage maeasurements](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_latency_256x256_FIXED_SUBCKT.net) which produces a result that looks
+long time). [here is the link to the netlist for the working 256x256 voltage maeasurements](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_256x256_fixed.net) which produces a result that looks
 like this
 
 ![Net result](https://github.com/user-attachments/assets/109e5f1b-e15a-4d5a-964b-3d1e2647716f)
@@ -2438,3 +2438,69 @@ ChatGPT gives me quite a wall of text.
 ![remember1](https://github.com/user-attachments/assets/34a50e6e-3592-48e4-9a6b-f1dadb8836d9)
 ![remember2](https://github.com/user-attachments/assets/93ff808b-47fa-4860-b07a-ea4daecd967a)
 ![remember3](https://github.com/user-attachments/assets/db8dea9e-7c94-4c8f-a870-dfcf2aa64d32)
+
+So ChatGPT is suggesting to do a simple 10% - 90% rise measurement simulation. That makes sense to me as a good place to start. Because the full
+measurement of all 256 columns took a long time, lets keep it simpler this time. We can provide the netlist that ChatGPT needs to build from but I don't
+want to prescribe how many columns it needs to measure. So I keep that in mind when I prompt ChatGPT for this design.
+
+"I am still using the model you gave me earlier. Lets do multiple column measurements, lets say 10 or 20. No specific thresholds. Here is the netlist you gave me last time: https://github.com/sweeksBigBlue/AI_Hardware/blob/main/proj/hw/nerf_crossbar_256x256_fixed.net"
+
+It responds back with a similar response to above about how it would change things, what needs changed, and what it would do moving forward. Well, that
+is good but that doesn't provide me with a netlist, but I'm glad I see that it is going to follow through with what it suggested. So I ask it this now
+to get the ball rolling.
+
+"Okay, can you provide me a .netlist that I can run in LTSpice to do what you are saying please? It is a netlist correct? It needs to stay 256x256 (again we don't need voltage probes we have a netlist for that)"
+
+A quick glance and what it did and once again it imports a memristor library that doesn't exist anywhere on the internet! Ugh! Time to correct it and
+remind it that we need to do this with ideal resistors because we can't use a memristor library that didn't exist.
+
+"If you look in our previous netlist you gave we had to create our own resistor models since memristor_model.sub didn't exist and I couldn't find one. Can you do that again here? I've added the netlist from last time as reference to help you fix the latency one"
+
+Wonderful! Now we have a netlist we can run. This is good news but what do I give it? Last time it requested that I give it a text file of the output
+results but will it need the same thing as that this time? So I ask.
+
+"What can I provide you to help you see if this ran correctly? What would be easiest?"
+
+![What to give ChatGPT from LTSpice](https://github.com/user-attachments/assets/970f366d-9cf3-4cf9-96d8-7b6f396a9655)
+
+Okay, so a long story made short I just need to give it a log! Alright lets run the netlist it provided...and it is broken.
+
+```text
+LTspice 24.1.8 for Windows
+Circuit: C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net
+Start Time: Mon May 26 13:46:40 2025
+C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net(4): This sub-circuit name is not defined.
+Xmem_r0c0 row0 y0 memristor_model
+                 ^^^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net(5): This sub-circuit name is not defined.
+Xmem_r0c1 row0 y1 memristor_model
+                 ^^^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net(6): This sub-circuit name is not defined.
+Xmem_r0c2 row0 y2 memristor_model
+                 ^^^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net(7): This sub-circuit name is not defined.
+Xmem_r0c3 row0 y3 memristor_model
+                 ^^^^^^^^^^^^^^^^
+C:\Users\sweeks\Downloads\nerf_crossbar_latency_256x256_with_model.net(8): This sub-circuit name is not defined.
+Xmem_r0c4 row0 y4 memristor_model
+                 ^^^^^^^^^^^^^^^^
+```
+
+So I give the output back to ChatGPT and ask it what is wrong this time.
+
+![Broken Netlist again](https://github.com/user-attachments/assets/8269c06e-b44d-457d-aecb-ebcb8426c278)
+
+I don't know who is more to blame for it this time, me or the machine. I think me, but I now know what is broken and ask ChatGPT kindly fixes it in
+place for me! But it is not human readable and doesn't have comments at all! So I ask ChatGPT to fix that and provide better comments and it does!
+
+"Can you reformat that file in a more readable way please? Don't need to change the name of the file, just need a more readable version for me as a human"
+
+Okay, now I have a fully commented and readable file! Now lets run this...and its broken too! 
+
+![First Failure1](https://github.com/user-attachments/assets/7d301ab1-7eec-4fae-94ec-15bd107ce0b9)
+![First Failure2](https://github.com/user-attachments/assets/666f3103-a95d-40b6-81f4-93ce8771fc17)
+![First Failure3](https://github.com/user-attachments/assets/10d2bb80-4efd-4cb8-ae9e-f11b0a8b887d)
+
+
+
+
