@@ -2422,3 +2422,14 @@ like this
 ![Net result](https://github.com/user-attachments/assets/109e5f1b-e15a-4d5a-964b-3d1e2647716f)
 
 I check with ChatGPT if this result looks correct.
+
+"I can't export this, but here is a trace, what can this tell us about our latency via simulation?"
+
+Well ChatGPT tells me the voltage is correct from the measurements we setup (and looks correct to me as we are sending pulses through it) but the latency
+measurements come up with are bogus and don't look correct. I waste a Saturday fighting with ChatGPT to try to take the exported text file from the
+running test and realize "wait, I should just come up with a transient simulation and export my data from that, this will give me much better proof". So
+while I could post many, many ChatGPT prompts of me going nowhere I'll sum it up here concisely: just run transient simulation! So that is where I move
+too!
+
+"I need your help. You gave me a 256x256 memristor crossbar to help with my NeRF analog design. However, it is just probing voltages. Now I need a 256x256 LTSpice simulation that gives us just the latency measurements. I don't need the measurements of the voltages. Can you provide that? Here is the link to the last file you gave me as reference (hopefully you remember our NeRF work from the last couple weeks)"
+
