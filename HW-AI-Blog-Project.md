@@ -2135,5 +2135,252 @@ plt.savefig("energy_vs_noise.png")
 ```
 
 ![Plot 1](https://github.com/user-attachments/assets/ba0da720-d8e2-46b0-8398-6403f7e5ab88)
+![Plot 2](https://github.com/user-attachments/assets/92808385-b861-46d1-9abf-54077ce90b6d)
+
+Wonderful! The assumption are as I thought. The noise on the line has some effects on our energy consumption based on STD but the overall noise added
+to the system does nothing to affect latency. What I would expect from an analog system. I can feel I'm getting close to actually running some real SPICE
+modules to solve these problems. But, this is an co-design class where I am trying to use the LLM to my advantage. So I ask it what we should run before
+we can check mark moving onto the final design. So lets ask it!
+
+"Okay, what else should our simulator scripts have that would make for a good detailed analog representation before we move onto LTSpice?"
+
+And it gives quite the feedback! Rather than try to list out every response possibility here, I will let you see directly on how it responded.
+
+![suggestions 1 - 3](https://github.com/user-attachments/assets/e4ec76d0-150f-4d58-b113-958e918078c3)
+![Suggestions 4 - 6](https://github.com/user-attachments/assets/56750fbb-a854-4080-a844-eef04c956ad5)
+
+Wow that was way more than I was expecting (though I laugh that ChatGPT can't think beyond six steps). So we have that data but I don't agree with all of
+it, a lot of this just isn't necessary or feasible for an 11 week design class let alone for simulation work that doesn't lead to any actual useful
+design on the chiplet. But there are somethings here I want to look at like quantization and IR drop as those I think might actually affect the latency
+of the system.
+
+"Okay remember the above, lets do as many of these as we can. Lets start with you writing me a python script to account for our quantization noise and lets make sure the model matches. Maybe sweep across bit levels for that too"
+
+Which produces the following graphs and code.
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Constants for voltage range
+V_RANGE = 1.0  # Assume DAC/ADC maps from 0 to 1V
+CROSSBAR_LATENCY_NS = 2.0
+CROSSBAR_PULSE_WIDTH_NS = 2.0
+CONDUCTANCE_ON = 1 / 24e3
+CONDUCTANCE_OFF = 1 / (24e3 * 100)
+BATCH_SIZE = 1024
+INPUT_DIM = 84
+OUTPUT_DIM = 256
+
+# Non-linear latency models
+def nonlinear_dac_latency(bits):
+    return bits ** 1.05 * 0.4
+
+def nonlinear_adc_latency(bits):
+    if bits <= 6:
+        return bits * 1.0
+    else:
+        return 6 + (bits - 6) ** 1.5
+
+# Quantization noise function
+def quantization_noise_std(bits, v_range=V_RANGE):
+    v_lsb = v_range / (2 ** bits)
+    return v_lsb / np.sqrt(12)  # Standard deviation of uniform distribution
+
+# Simulate a layer with quantization noise effects
+def simulate_layer_with_quantization(N, M, batch_size, dac_bits, adc_bits):
+    # DAC and ADC timing
+    dac_latency = nonlinear_dac_latency(dac_bits)
+    crossbar_latency = CROSSBAR_LATENCY_NS
+    adc_latency = nonlinear_adc_latency(adc_bits)
+    total_latency = dac_latency + crossbar_latency + adc_latency
+
+    # Noise standard deviations
+    dac_noise_std = quantization_noise_std(dac_bits)
+    adc_noise_std = quantization_noise_std(adc_bits)
+
+    # Simulate quantization noise effects on energy
+    avg_conductance = (CONDUCTANCE_ON + CONDUCTANCE_OFF) / 2
+    effective_energy_noise_factor = 1 + np.random.normal(0, (dac_noise_std + adc_noise_std))
+
+    total_energy = (batch_size * N * M *
+                    (V_RANGE ** 2) *
+                    avg_conductance *
+                    (CROSSBAR_PULSE_WIDTH_NS * 1e-9)) * 1e12 * effective_energy_noise_factor
+
+    return total_latency, total_energy, dac_noise_std, adc_noise_std
+
+# Sweep bit precision
+bit_range = np.arange(2, 13)
+latencies = []
+energies = []
+dac_noise_vals = []
+adc_noise_vals = []
+
+for bits in bit_range:
+    latency, energy, dac_noise, adc_noise = simulate_layer_with_quantization(
+        INPUT_DIM, OUTPUT_DIM, BATCH_SIZE, bits, bits
+    )
+    latencies.append(latency)
+    energies.append(energy)
+    dac_noise_vals.append(dac_noise)
+    adc_noise_vals.append(adc_noise)
+
+# Plot latency
+plt.figure()
+plt.plot(bit_range, latencies, marker='o', label="Total Latency (ns)")
+plt.title("Latency vs Bit Precision (with Quantization Noise)")
+plt.xlabel("Bit Precision (DAC = ADC)")
+plt.ylabel("Latency (ns)")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.savefig("latency_vs_bits_quant_noise.png")
+
+# Plot energy
+plt.figure()
+plt.plot(bit_range, energies, marker='s', label="Total Energy (pJ)", color='orange')
+plt.title("Energy vs Bit Precision (with Quantization Noise)")
+plt.xlabel("Bit Precision (DAC = ADC)")
+plt.ylabel("Energy (pJ)")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.savefig("energy_vs_bits_quant_noise.png")
+```
+
+![Latency of Quantization](https://github.com/user-attachments/assets/3f3b8c25-3d41-416a-8517-0d610129df82)
+![Energy of Quantization](https://github.com/user-attachments/assets/14d958f7-2677-40dc-9f02-10bc5931dd33)
+
+Okay, so quantization is going to be an issue, and will add about 25 ns of overhead to our already 60+ nanoseconds of time. So that is good to know but
+my guess is will be pretty insufficient for what we are looking for. So we have that now. Last thing to check is the IR drop.
+
+"Okay, now can you write me a script that handles the IR drop for our system? I want this as a script I can run locally please, and graphs for the system as a whole and individual cross bars please."
+
+```python
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+# -------------------------------
+# Configuration Parameters
+# -------------------------------
+V_IN = 1.0  # Input voltage applied to rows (V)
+R_LINE_PER_CELL = 5.0  # Wire resistance per cell segment (Ohms)
+G_ON = 1 / 24e3        # Conductance of ON state
+G_OFF = 1 / (24e3 * 100)  # Conductance of OFF state
+PULSE_WIDTH_NS = 2.0
+V_DROP_TOLERANCE = 0.05  # Max allowable IR drop before failing spec (as fraction of V_IN)
+
+# Define network layers (e.g., NeRF MLP)
+LAYER_DIMS = [(84, 256), (256, 256), (256, 4)]
+
+# -------------------------------
+# IR Drop Model for One Crossbar
+# -------------------------------
+def simulate_crossbar_ir_drop(N, M, g_on, g_off, r_line):
+    # Assume 50% of devices ON, 50% OFF randomly distributed
+    conductances = np.random.choice([g_on, g_off], size=(N, M))
+
+    v_actual = np.zeros(N)
+    total_current = 0.0
+    total_energy = 0.0
+    v_drops = []
+
+    for i in range(N):
+        # IR drop from row wire resistance
+        r_row = i * r_line
+        v_drop = r_row * np.sum(conductances[i]) * V_IN
+        v_applied = V_IN - v_drop
+        v_actual[i] = max(v_applied, 0)
+        v_drops.append(v_drop)
+
+        row_current = np.sum(conductances[i]) * v_actual[i]
+        total_current += row_current
+
+        # Energy = V * I * t (t in seconds)
+        total_energy += v_actual[i] * row_current * (PULSE_WIDTH_NS * 1e-9)
+
+    avg_v_drop = np.mean(v_drops)
+    max_v_drop = np.max(v_drops)
+    ir_drop_ok = (max_v_drop / V_IN) <= V_DROP_TOLERANCE
+
+    return avg_v_drop, max_v_drop, total_current, total_energy * 1e12, ir_drop_ok
+
+# -------------------------------
+# Run Simulation for All Layers
+# -------------------------------
+layer_results = []
+total_energy = 0
+layer_names = []
+
+for idx, (N, M) in enumerate(LAYER_DIMS):
+    avg_vdrop, max_vdrop, total_current, energy, ok = simulate_crossbar_ir_drop(N, M, G_ON, G_OFF, R_LINE_PER_CELL)
+    layer_results.append((avg_vdrop, max_vdrop, total_current, energy, ok))
+    total_energy += energy
+    layer_names.append(f"Layer {idx+1} ({N}x{M})")
+
+# -------------------------------
+# Plotting Per-Crossbar IR Drop
+# -------------------------------
+layer_results = np.array(layer_results)
+plt.figure()
+plt.plot(layer_names, layer_results[:, 0], marker='o', label='Avg Vdrop (V)')
+plt.plot(layer_names, layer_results[:, 1], marker='s', label='Max Vdrop (V)')
+plt.ylabel("Voltage Drop (V)")
+plt.title("IR Drop per Crossbar Layer")
+plt.grid(True)
+plt.xticks(rotation=30)
+plt.legend()
+plt.tight_layout()
+plt.savefig("ir_drop_per_layer.png")
+
+# -------------------------------
+# Plotting Total Energy
+# -------------------------------
+plt.figure()
+plt.bar(layer_names, layer_results[:, 3], color='orange')
+plt.title("Energy Consumption per Crossbar Layer")
+plt.ylabel("Energy (pJ)")
+plt.xticks(rotation=30)
+plt.grid(True)
+plt.tight_layout()
+plt.savefig("energy_per_layer_ir.png")
+
+print("✅ IR drop simulation complete.")
+print("Total energy across all layers: {:.2f} pJ".format(total_energy))
+```
+
+![IR Drop](https://github.com/user-attachments/assets/65972bf8-30ee-45c2-99d1-98f75d0ceb99)
+
+A quick check with ChatGPT and this is the correct results we should be seeing. So we can expect an average of a volt or 2 to drop across our system
+so we need to keep track of that. This means we could have real integrity losses if we are not careful with our crossbar design as our ADCs could miss
+or misinterpret vital data for our inference. So we can assume that our accuracy will take a hit with this design. That is definitely a tradeoff I need
+to keep in mind when I'm looking at the system.
+
+So I have my simulation, few! That was a lot of work. Now it is time to put the petal to the metal and do some hardware testing! Wonderful! It is now
+time to actually start applying a single 256x256 crossbar to LTSpice. I am doing this because the results will look the same, I only need 3, and I can
+just build three and have some wasted space on the 86 MLP layer. I can then have ChatGPT extrapolate the math to our system and get a rough estimate
+from a single real simulation to get the latency of the system. This seems acceptable to me. But it has been a while since I've done SPICE simulation,
+so lets get ChatGPT to help me.
+
+"Okay, do you think we can create an LTSpice netlist that can simulate these results for me? Help me understand:
+* How to run this
+* How to interpret the results
+* What should I expect to see
+* How I can provide feedback to you"
+
+Below are the responses given by my grand robot that is starting to feel like my junior engineer.
+
+![LTSpice1](https://github.com/user-attachments/assets/9026615c-0dee-482a-b470-79447a52d903)
+![LTSpice2](https://github.com/user-attachments/assets/4b3c09e2-88be-49eb-81f6-b869e693b799)
+![LTSpice3](https://github.com/user-attachments/assets/8f9131c2-f3ac-4155-8abf-e63de8c03a4a)
+
+Hey, look it is a nice even response of 5 (kind of annoying) but that is funny. 
+
+
+
+
+
 
 
