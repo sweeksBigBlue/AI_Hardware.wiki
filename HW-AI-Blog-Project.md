@@ -2636,6 +2636,8 @@ if __name__ == "__main__":
     print_summary(latencies, sys.argv[1])
 ```
 
+![print results](https://github.com/user-attachments/assets/0eb17c49-ab94-4e68-bf12-2381fe278c60)
+
 Great! I have a fully working analog chiplet! I wont' be designing the DSP as mentioned above but to reiterate here that is a solved problem and can
 talk to this part of the chiplet over DAC/ADCs. Wonderful! The hardware part is built! It is time to analyze the results!
 
