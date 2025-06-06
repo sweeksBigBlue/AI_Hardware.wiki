@@ -2694,5 +2694,5 @@ Ignoring the speedup here, each crossbar (and we only need 3) drops our power co
 ![Coding example](https://github.com/user-attachments/assets/68830b4d-8d65-4bbd-b96a-a003a6a582e2)
 
 That is quite the increase! So we've accelerated our system by a non-insignificant amount over a GPU and saved power in the processes per sample! This is
-great for what we want! But of course, there are tradeoffs here, and non-insignificant ones that I'd like to discuss. "There is no free lunch".
+great for what we want! But of course, there are tradeoffs here, and non-insignificant ones that I'd like to discuss. "There is no free lunch". (Note: I created multiple summaries under the project header that can be found and read with citations of where ChatGPT got its results).
 
