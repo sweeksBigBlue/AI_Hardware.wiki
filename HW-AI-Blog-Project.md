@@ -2696,3 +2696,50 @@ Ignoring the speedup here, each crossbar (and we only need 3) drops our power co
 That is quite the increase! So we've accelerated our system by a non-insignificant amount over a GPU and saved power in the processes per sample! This is
 great for what we want! But of course, there are tradeoffs here, and non-insignificant ones that I'd like to discuss. "There is no free lunch". (Note: I created multiple summaries under the project header that can be found and read with citations of where ChatGPT got its results).
 
+So I am comfortable saying my project was a successes, keeping everything else the same I saw a 50-90x speedup of the MLP inference forward pass which
+was the goal of the project. I also saw a massive reduction of power per sample from 400mW --> 0.04mW from the GPU to my resistive crossbar. But, as I
+said above there is no free lunch. For massive gains in speed and performance per area I gave up flexibility. This chipset will need the weights
+(memristors) to be reprogrammed or reset for each new image that comes in from the DSP. That means the first rendering of a new image set will have
+substantial decrease in performance the first time through than a massive speedup, a latency bump you would not notice with the traditional GPU. I also
+have not reduced power overall for NeRF systems as training will still need to be done on a massive GPU server farm, have the weights and data transferred to the DSP and the weights configured on the crossbars. Furthermore, I do not account for noise in the system that will decrease the quality
+of the 3D rendering. I have no way of actually comparing rendering quality through simulation, but inaccuracies in manufacturing and the noise of the
+DACs will surely lead to less high quality images that a GPU can produce with precise measurement. I also sacrificed manufacturing ease of use and added
+complexity overhead by doing a mixed-signal approach. So now we will have multiple different manufacturing variants, sizes, and interconnects to deal with at the structural level that I do not have the expertise or time to analyze and give good assessments for. This clearly creates known-unknowns as well as unknown-unknowns. I have no great way to account for these in my final analysis and speed-up, but it is possible that my base case scenario
+I'm reproducing the speed of a GPU with reduced power. Still a win, but a major question for manufacturing and costs because this product that I have
+accelerated (embedded NeRF processing) will not be selling in high quantities. At that point, a simple FPGA design with some analog computing could have
+similar results. I also did not develop a total ASIC benchmark. It is possible this performs as well or with better resolution than my analog chiplet
+design proved here. If that is the case, the added complexity of my design is unnecessary. These major considerations allow me to say I found "success"
+in terms of this class, AI Hardware 510, but leaves many necessary questions to be answered to consider this a final product.
+
+### Future Work
+In the future I would like to see this project include a fully functional ASIC solution with synthesis and cocotb to compare against the mixed-signal
+solution. I would also like to create or find a good memristor library design in SPICE to re-run the design with to see about future improvements and
+also see how state can be used to speed-up reprogramming as necessary. Memcapacitors should also be tried to evaluate more fully the fine tuning and
+control capable of the system. I would also like to run a fully flushed out simulation with a representative DAC, ADC, and transducers to see if any
+significant timing issues can be run. RC extraction should be done on columns and a transient ADC model should be analyzed with this loading for a 
+10 and 12 bit idealized model to see how loading might affect sampling rates further, and a real DSP chip should be brought up with sampling timings
+in the lab with a function sine wave generator to do benchmark measurements to verify real life criteria. This information should then be synthesized
+and compared against the naive model presented in my above findings to find where the project actually stands. Literature review should be further
+executed to se if there are novel mixed-signal designs that might favor a newer method of data transfer. Buffer capacity for the DSP should be analyzed
+as well as DMA (direct memory access) speeds for complete comparison of end-to-end MLP analysis. Sandia National Laboratories xspice and memristor
+simulators should be tried and acknowledged beyond LTSpice usage.
+
+### Article References and Documents Used or Tried Through This Course
+https://arxiv.org/pdf/2304.10050
+
+https://arxiv.org/pdf/2210.00379
+
+https://ieeexplore.ieee.org/stamp/stamp.jsp?arnumber=9716051
+
+file://wsl.localhost/Ubuntu/home/sweeks/DNN_NeuroSim_V2.1_AI_HW/Documents/DNN%20NeuroSim%20V2.1%20User%20Manual.pdf
+
+https://ieeexplore.ieee.org/document/9516738
+
+https://arxiv.org/abs/2003.08934
+
+https://arxiv.org/abs/2306.03000
+
+https://arxiv.org/abs/2010.07492
+
+https://dl.acm.org/doi/10.1145/3528223.3530127
+
