@@ -2535,4 +2535,108 @@ and ask it to run measurements on it so I can see what the latency looks like.
 
 Also give me a graph of the latency for each column and the total latency through the cross bar we have."
 
+And I get negative latency!
 
+![Negative Latency](https://github.com/user-attachments/assets/8b21efcb-f367-4449-a49b-47285dfc791c)
+
+Wait...negative latency? That isn't right! I mean, would be awesome to generate information rather then consume it and unwind time, but sadly physics at
+a small scale doesn't work that way. This is probably a tooling error, something here isn't correct. So this needs to be addressed because I can't claim
+success by breaking the laws of physics (or software).
+
+"Okay we can't have negative latency, how do we fix that to a useful translation of latency time?"
+
+![Negative Latency Issue](https://github.com/user-attachments/assets/ff073b8b-54ce-4b4a-876a-d1911118f473)
+
+So my model is measuring latency at the 50% rise point, but since this is an ideal pulse in the simulator we are seeing data flow shifted away. So there
+is a delay shift inside my measurement that isn't being accounted for. Okay that makes sense. So what is the fix?
+
+![Negative  Latency Fix](https://github.com/user-attachments/assets/f2046991-44c4-4c46-8461-46461d4a7785)
+
+So it can delay the start pulse, shift the measurement threshold, or parameterize the simulation. Luckily, without asking it decides to go with option 1
+as that is a fairly quick and easy to read measurement. So that is what is given to me. Awesome! So I run it again and it gives good results again. The
+file for this can be found [here](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_latency_256x256_FIXED_SUBCKT.net). But
+I notice a problem, there is no point of getting the latency data yet because we do not have any capacitors representing our ADC models, that is bad. I
+really won't get a good simulation result without that. So I ask it to fix that for me.
+
+"Awesome, keep this change, but now lets add capacitors to the column outputs to simulate our ADCs to get a true measurement output. So, I want the ADC representation at the end of the column."
+
+It returns with this [file](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_latency_256x256_ADCcap.net) and I provide
+the logs and again request ChatGPT to summarize the latency results for me. I request it as a line plot just because I'm a visual learner. Remember that
+this version is only measuring 20 columns since I wanted to speed up prototyping and feedback results.
+
+![Latency for ADC+Xbar limited](https://github.com/user-attachments/assets/cb0bccca-6e27-4e9c-a6dd-73fa03d85588)
+
+Okay, so roughly 0.304 ns or 304 ps per column! Dang that is quite the speed-up! And surprisingly very close to the literature review that ChatGPT did
+for me way back at the beginning of this blog that we discussed. Okay, so things are matching up somewhat with expectations. So I request the following
+
+"Perfect, lets now extend what we have here to measure the full 256x256 cross bar please! So we can get the total latency measurements"
+
+Which provides the following [file](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/hw/nerf_crossbar_latency_256x256_ADCcap_FULL.net)
+and I run the results and provide the log to ChatGPT. Now I'm going to look for graphing and analytic data. I want to see what our actual speedup is
+so I need some analyzed analytical results!
+
+"Here is the ADC cap log file. I want you to do 3 things for me:
+1) Analyze this for me for each cross bars latency and total latency time
+2) Can you please give me a graph
+3) Can you create a python script that will generate a pretty terminal output with necessary latency data like latency per cross bar, total inference latency, and anything else you can think of"
+
+![Total Xbar latency](https://github.com/user-attachments/assets/66c65890-ed25-4947-b11e-9fdac3ae7889)
+
+So latency didn't change, that is a good thing! So we didn't have any odd behavior transition form one to the other. How about the final total output, what does ChatGPT provide there?
+
+![Latency Results](https://github.com/user-attachments/assets/0fae85b6-2ce2-4eff-99dd-c665b18899eb)
+
+Great! But when I look at the python plotter it gave me its just hardcoded. That is NOT what I want. That is cheating and leads to no ability for others
+to analyze my results. I want to be able to give a log of transient measurement data and get out this same terminal print. This is for possible future
+iterations or for others to use. So I request this fix.
+
+"Sorry, the python script I want will take in the log file I provided and then provide those results"
+
+ChatGPT gives me the results I wanted and even provides the correct running behavior.
+
+```bash
+python3 parse_latency_log.py nerf_crossbar_latency_256x256_ADCcap_FULL.log
+```
+
+```python
+#!/usr/bin/env python3
+import re
+import sys
+
+def parse_log(filename):
+    latencies = []
+    with open(filename, 'r') as f:
+        for line in f:
+            match = re.match(r'latency_y\d+\s*=\s*([-eE0-9.]+)', line)
+            if match:
+                latencies.append(float(match.group(1)) * 1e9)  # convert to ns
+    return latencies
+
+def print_summary(latencies, filename):
+    total_latency_ns = sum(latencies)
+    average_latency_ns = total_latency_ns / len(latencies) if latencies else 0
+
+    print("\n=== Memristor Crossbar Latency Summary ===")
+    print(f"Log file processed            : {filename}")
+    print(f"Number of Columns Measured   : {len(latencies)}")
+    if latencies:
+        print(f"Latency per Column (first)   : {latencies[0]:.3f} ns")
+    else:
+        print("Latency per Column (first)   : N/A")
+    print(f"Total Inference Latency      : {total_latency_ns:.3f} ns")
+    print(f"Average Column Latency       : {average_latency_ns:.3f} ns")
+    print("===========================================\n")
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("Usage: python3 parse_latency_log.py <log_file>")
+        sys.exit(1)
+
+    latencies = parse_log(sys.argv[1])
+    print_summary(latencies, sys.argv[1])
+```
+
+Great! I have a fully working analog chiplet! I wont' be designing the DSP as mentioned above but to reiterate here that is a solved problem and can
+talk to this part of the chiplet over DAC/ADCs. Wonderful! The hardware part is built! It is time to analyze the results!
+
+## Results and Analysis
