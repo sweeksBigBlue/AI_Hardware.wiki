@@ -2642,3 +2642,57 @@ Great! I have a fully working analog chiplet! I wont' be designing the DSP as me
 talk to this part of the chiplet over DAC/ADCs. Wonderful! The hardware part is built! It is time to analyze the results!
 
 ## Results and Analysis
+
+Now I want to begin analyzing the data. I have my output screenshots for the software profiler, the simplified graphic that I had ChatGPT generate from
+that with the specific bottleneck, and my analog timing calculations and how they were done. So, I have something! So I start off simple and ask ChatGPT:
+
+"Perfect, how does this compare to our sw nerf measurements if this replaced the inference steps?" (Note: I give it these screenshots of course).
+
+![False Speedup](https://github.com/user-attachments/assets/90d53ab8-e412-4647-9026-7ca3d00b174b)
+
+Wow that is an excellent speedup and the math checks out right?! No. This is clearly a single sample and has not considered the entire chain of crossbars
+needed to do a full inference pass in comparison to the GPU. So we are not comparing apples to oranges here. We see what a single sample is but I want to
+know what the entire speedup is across the entire chain. So this is something nice and I like the looks of it but it doesn't provide the results I'm
+looking for. I want the entire inference stages latency to be measured and compared against.
+
+"Can we update your analysis for added expected times for all the passes of our NeRF (5->84->256->256->4) which includes our crossbar including latency time to change out crossbar resistance and expected ADC/DAC delay times?
+
+Please provide empirical sources and where you got them. Site your sources please."
+
+We are not going to be skipping any beats here. This is my evidence that what I did mattered! So this is very important to do correctly.
+
+![Second Pass1](https://github.com/user-attachments/assets/1759d587-5b78-45c9-a6fe-beddff129eae)
+![Second Pass2](https://github.com/user-attachments/assets/0bd971bb-424a-438f-9911-01c34e42500a)
+![Second Pass3](https://github.com/user-attachments/assets/b01c659b-8329-4642-adc6-ac56786d46dd)
+
+Okay I see that we are getting about 5ns and 7ns for our DAC/ADC. This is faster than what we measured and it is clear that we are only assuming a single
+pass for this and one column. I did not catch this at the time and silly me I asked it to generate a [report](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/proj/Overleaf_MLP_Crossbar.pdf) for me that was very wrong. Oopsies! That isn't what I wanted! Okay, I caught this a day later and realized it wasn't taking the entire system into account! It was only accounting for a single column, so that isn't good!
+
+"Is this the total latency though? We have ~78ns of delay for our entire 256x256 measurement and need all the DACs and ADCs adding up. So how did you come to this where you are just looking at a single column per layer?"
+
+![Response to fix](https://github.com/user-attachments/assets/37c9914e-fa54-4271-81e0-c7331cf1f00a)
+![Reasoning](https://github.com/user-attachments/assets/f35f234c-220d-46e9-8db2-a336d27f7e02)
+
+We see that ChatGPT is handwaving away the nanoseconds but we know roughly we have ~80ns of overhead from our DAC/ADC from our measurements so that takes
+us from ~312 ns to 232 ns or an error of ~25%. Not insignificant but not huge. We will keep that in our back pocket. But it is good to know that the error is there and all that but the assumptions for the ADC/DAC seem sufficient for what ChatGPT is taking in which is the greater time of each crossbar
+column. So I request a speedup measurement.
+
+"Okay, now what is the latency speedup of the MLP for inference? Use the 312ns analysis we got"
+
+![Speedup](https://github.com/user-attachments/assets/89ff2a37-be46-4746-91a5-ba97d51cbb71)
+
+Wonderful! According to the simple extrapolation math done here by ChatGPT and above we get a ~94x speedup! Because of our simulation results it is
+probably closer to 60-50x for the ADC bit widths we want but this is wonderful! We didn't just speedup a CPU, we increased its performance latency
+over that of a GPU per sample! But what are our power and area results?
+
+"Yeah, lets add area/power/latency tradeoffs but tell me how you are getting the area and power. And please provide a table"
+
+![PPA](https://github.com/user-attachments/assets/7175316a-ea32-4b30-bc03-22fe3ec975b2)
+
+Ignoring the speedup here, each crossbar (and we only need 3) drops our power consumption from 400mW to to 0.04mW! 
+
+![Coding example](https://github.com/user-attachments/assets/68830b4d-8d65-4bbd-b96a-a003a6a582e2)
+
+That is quite the increase! So we've accelerated our system by a non-insignificant amount over a GPU and saved power in the processes per sample! This is
+great for what we want! But of course, there are tradeoffs here, and non-insignificant ones that I'd like to discuss. "There is no free lunch".
+
