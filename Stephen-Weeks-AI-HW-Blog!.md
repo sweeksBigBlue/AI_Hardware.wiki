@@ -2135,7 +2135,983 @@ for operations of N=14 and less that the cost savings were no longer there for G
 
 ## Challenge 14 
 For this challenge we are going to be comparing the Fibonacci sequence and its results and CUDA. As this is a well known serial algorithm,
-it will be good to look at the results and how the differences could be measured and weighed.
+it will be good to look at the results and how the differences could be measured and weighed. For this, ChatGPT did end up giving me something
+slightly different from the traditional timing and measurement, but this was still an interesting and informative measurement of the cost analysis
+of doing Fibonacci on the GPU versus on the CPU. So I will start with the first prompt I asked ChatGPT.
+
+"Okay we did CUDA code for saxpy yesterday, can we write CUDA code for the Fibonacci sequence for an N = 2^20? Include fine grained timing like we did."
+
+I wanted to keep the number of iterations high similar to what we did with SAXPY because this would give me more representation, also with a very
+small working set I've already seen that the transfer time will dominate the kernel running time and it would be obviously naive and the CPU would
+absolutely outperform the GPU. So this is why I request such a large sequence of data for the format. Which leads to the following CUDA code.
+
+```C++
+// fib_cuda.cu
+#include <stdio.h>
+#include <cuda_runtime.h>
+
+#define N (1 << 20)  // 2^20 = 1048576 elements
+
+__device__ unsigned long long fibonacci(int n) {
+    if (n <= 1) return n;
+    unsigned long long a = 0, b = 1, c;
+    for (int i = 2; i <= n; ++i) {
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    return b;
+}
+
+__global__ void fibonacci_kernel(int *input, unsigned long long *output, int n) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx < n) {
+        output[idx] = fibonacci(input[idx]);
+    }
+}
+
+int main() {
+    int *h_input;
+    unsigned long long *h_output;
+    int *d_input;
+    unsigned long long *d_output;
+
+    size_t input_size = N * sizeof(int);
+    size_t output_size = N * sizeof(unsigned long long);
+
+    // Allocate host memory
+    h_input = (int *)malloc(input_size);
+    h_output = (unsigned long long *)malloc(output_size);
+
+    // Initialize input (you can customize this)
+    for (int i = 0; i < N; ++i) {
+        h_input[i] = i % 50; // Limit Fibonacci numbers to prevent overflow
+    }
+
+    // Allocate device memory
+    cudaMalloc((void **)&d_input, input_size);
+    cudaMalloc((void **)&d_output, output_size);
+
+    // Timing events
+    cudaEvent_t start_total, stop_total;
+    cudaEvent_t start_h2d, stop_h2d;
+    cudaEvent_t start_kernel, stop_kernel;
+    cudaEvent_t start_d2h, stop_d2h;
+
+    cudaEventCreate(&start_total);
+    cudaEventCreate(&stop_total);
+    cudaEventCreate(&start_h2d);
+    cudaEventCreate(&stop_h2d);
+    cudaEventCreate(&start_kernel);
+    cudaEventCreate(&stop_kernel);
+    cudaEventCreate(&start_d2h);
+    cudaEventCreate(&stop_d2h);
+
+    cudaEventRecord(start_total);
+
+    // Host to Device Copy
+    cudaEventRecord(start_h2d);
+    cudaMemcpy(d_input, h_input, input_size, cudaMemcpyHostToDevice);
+    cudaEventRecord(stop_h2d);
+
+    // Kernel Launch
+    int threads_per_block = 256;
+    int blocks_per_grid = (N + threads_per_block - 1) / threads_per_block;
+    cudaEventRecord(start_kernel);
+    fibonacci_kernel<<<blocks_per_grid, threads_per_block>>>(d_input, d_output, N);
+    cudaEventRecord(stop_kernel);
+
+    // Device to Host Copy
+    cudaEventRecord(start_d2h);
+    cudaMemcpy(h_output, d_output, output_size, cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop_d2h);
+
+    cudaEventRecord(stop_total);
+
+    // Wait for all to complete
+    cudaEventSynchronize(stop_total);
+
+    // Measure times
+    float time_total = 0, time_h2d = 0, time_kernel = 0, time_d2h = 0;
+    cudaEventElapsedTime(&time_total, start_total, stop_total);
+    cudaEventElapsedTime(&time_h2d, start_h2d, stop_h2d);
+    cudaEventElapsedTime(&time_kernel, start_kernel, stop_kernel);
+    cudaEventElapsedTime(&time_d2h, start_d2h, stop_d2h);
+
+    // Print timing results
+    printf("=== Timing results (N = %d) ===\n", N);
+    printf("Total time          : %.4f ms\n", time_total);
+    printf("Host to Device time : %.4f ms\n", time_h2d);
+    printf("Kernel execution    : %.4f ms\n", time_kernel);
+    printf("Device to Host time : %.4f ms\n", time_d2h);
+
+    // Optionally, check a few results
+    printf("Sample output:\n");
+    for (int i = 0; i < 10; ++i) {
+        printf("Fib(%d) = %llu\n", h_input[i], h_output[i]);
+    }
+
+    // Clean up
+    free(h_input);
+    free(h_output);
+    cudaFree(d_input);
+    cudaFree(d_output);
+
+    cudaEventDestroy(start_total);
+    cudaEventDestroy(stop_total);
+    cudaEventDestroy(start_h2d);
+    cudaEventDestroy(stop_h2d);
+    cudaEventDestroy(start_kernel);
+    cudaEventDestroy(stop_kernel);
+    cudaEventDestroy(start_d2h);
+    cudaEventDestroy(stop_d2h);
+
+    return 0;
+}
+```
+
+Okay so this is great! But I need visual information. This code obviously isn't going to print any noticeable results and as I've said
+in other parts of this blog I'm a visual learner. So I request that ChatGPT clean that section up for me as well.
+
+"Lets have this CUDA code output to a csv please"
+
+Which produced the following code.
+
+```c++
+// fib_cuda.cu
+#include <stdio.h>
+#include <stdlib.h>
+#include <cuda_runtime.h>
+
+#define N (1 << 20)  // 2^20 = 1048576 elements
+#define CSV_FILENAME "fib_timing_results.csv"
+
+__device__ unsigned long long fibonacci(int n) {
+    if (n <= 1) return n;
+    unsigned long long a = 0, b = 1, c;
+    for (int i = 2; i <= n; ++i) {
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    return b;
+}
+
+__global__ void fibonacci_kernel(int *input, unsigned long long *output, int n) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx < n) {
+        output[idx] = fibonacci(input[idx]);
+    }
+}
+
+int main() {
+    int *h_input;
+    unsigned long long *h_output;
+    int *d_input;
+    unsigned long long *d_output;
+
+    size_t input_size = N * sizeof(int);
+    size_t output_size = N * sizeof(unsigned long long);
+
+    // Allocate host memory
+    h_input = (int *)malloc(input_size);
+    h_output = (unsigned long long *)malloc(output_size);
+
+    // Initialize input (limit to avoid overflow)
+    for (int i = 0; i < N; ++i) {
+        h_input[i] = i % 50;
+    }
+
+    // Allocate device memory
+    cudaMalloc((void **)&d_input, input_size);
+    cudaMalloc((void **)&d_output, output_size);
+
+    // Create timing events
+    cudaEvent_t start_total, stop_total;
+    cudaEvent_t start_h2d, stop_h2d;
+    cudaEvent_t start_kernel, stop_kernel;
+    cudaEvent_t start_d2h, stop_d2h;
+
+    cudaEventCreate(&start_total);
+    cudaEventCreate(&stop_total);
+    cudaEventCreate(&start_h2d);
+    cudaEventCreate(&stop_h2d);
+    cudaEventCreate(&start_kernel);
+    cudaEventCreate(&stop_kernel);
+    cudaEventCreate(&start_d2h);
+    cudaEventCreate(&stop_d2h);
+
+    cudaEventRecord(start_total);
+
+    // Host to Device Copy
+    cudaEventRecord(start_h2d);
+    cudaMemcpy(d_input, h_input, input_size, cudaMemcpyHostToDevice);
+    cudaEventRecord(stop_h2d);
+
+    // Kernel Launch
+    int threads_per_block = 256;
+    int blocks_per_grid = (N + threads_per_block - 1) / threads_per_block;
+    cudaEventRecord(start_kernel);
+    fibonacci_kernel<<<blocks_per_grid, threads_per_block>>>(d_input, d_output, N);
+    cudaEventRecord(stop_kernel);
+
+    // Device to Host Copy
+    cudaEventRecord(start_d2h);
+    cudaMemcpy(h_output, d_output, output_size, cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop_d2h);
+
+    cudaEventRecord(stop_total);
+
+    // Synchronize
+    cudaEventSynchronize(stop_total);
+
+    // Measure times
+    float time_total = 0, time_h2d = 0, time_kernel = 0, time_d2h = 0;
+    cudaEventElapsedTime(&time_total, start_total, stop_total);
+    cudaEventElapsedTime(&time_h2d, start_h2d, stop_h2d);
+    cudaEventElapsedTime(&time_kernel, start_kernel, stop_kernel);
+    cudaEventElapsedTime(&time_d2h, start_d2h, stop_d2h);
+
+    // Print timing results
+    printf("=== Timing results (N = %d) ===\n", N);
+    printf("Total time          : %.4f ms\n", time_total);
+    printf("Host to Device time : %.4f ms\n", time_h2d);
+    printf("Kernel execution    : %.4f ms\n", time_kernel);
+    printf("Device to Host time : %.4f ms\n", time_d2h);
+
+    // Save to CSV
+    FILE *fp = fopen(CSV_FILENAME, "w");
+    if (fp != NULL) {
+        fprintf(fp, "N,HostToDevice (ms),Kernel (ms),DeviceToHost (ms),Total (ms)\n");
+        fprintf(fp, "%d,%.6f,%.6f,%.6f,%.6f\n", N, time_h2d, time_kernel, time_d2h, time_total);
+        fclose(fp);
+        printf("Timing data saved to %s\n", CSV_FILENAME);
+    } else {
+        printf("Failed to open file %s for writing.\n", CSV_FILENAME);
+    }
+
+    // Optionally check some results
+    printf("Sample output:\n");
+    for (int i = 0; i < 10; ++i) {
+        printf("Fib(%d) = %llu\n", h_input[i], h_output[i]);
+    }
+
+    // Clean up
+    free(h_input);
+    free(h_output);
+    cudaFree(d_input);
+    cudaFree(d_output);
+
+    cudaEventDestroy(start_total);
+    cudaEventDestroy(stop_total);
+    cudaEventDestroy(start_h2d);
+    cudaEventDestroy(stop_h2d);
+    cudaEventDestroy(start_kernel);
+    cudaEventDestroy(stop_kernel);
+    cudaEventDestroy(start_d2h);
+    cudaEventDestroy(stop_d2h);
+
+    return 0;
+}
+```
+
+Now I have CUDA code that outputs to a CSV that I can graph! But ChatGPT didn't provide a graphing script so I should probably get one of those
+so I can start assessing the data.
+
+"Yes lets have a csv generate a bar graph, remember I want log for each axis"
+
+Which produces the following Python script that I can run.
+
+```python
+# fib_plotter.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N']
+host_to_device = data['HostToDevice (ms)']
+kernel = data['Kernel (ms)']
+device_to_host = data['DeviceToHost (ms)']
+total = data['Total (ms)']
+
+# Plot settings
+fig, ax = plt.subplots(figsize=(10, 6))
+
+# Plot each component stacked
+bar_width = 0.4
+
+# Because you want separate bars for each timing component, stacked style
+ax.bar(N, host_to_device, width=bar_width, label='Host to Device')
+ax.bar(N, kernel, width=bar_width, bottom=host_to_device, label='Kernel Execution')
+ax.bar(N, device_to_host, width=bar_width, bottom=host_to_device+kernel, label='Device to Host')
+
+# Plot total as a separate marker
+ax.plot(N, total, 'ko--', label='Total Time', markersize=8)
+
+# Set log scale for both axes
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+# Labels and title
+ax.set_xlabel('N (input size)', fontsize=14)
+ax.set_ylabel('Time (ms)', fontsize=14)
+ax.set_title('CUDA Fibonacci Timing Breakdown', fontsize=16)
+ax.legend()
+
+# Grid for better readability
+ax.grid(True, which="both", ls="--", linewidth=0.5)
+
+# Save figure
+plt.tight_layout()
+plt.savefig('fib_timing_plot.png', dpi=300)
+plt.show()
+```
+
+So I run the code but it isn't quite what I wanted. See it only is plotting for N=2^20. But really, we want to see the change over time for a few
+different Fibonacci numbers so I can compare the GPU change over time. This output is good, but not really where I need to be because it isn't giving
+the values I am looking for and I needed to be more specific in my prompt. So I adjust for this.
+
+"Okay, lets modify our CUDA code so that it runs a fib sequence from 2^3 to 2^20 so I can see the difference. I want it to put out to the same csv, please make sure we are profiling everything we did with our final saxpy granular code."
+
+Okay so this shouldn't change the CSV and should allow us to get deeper insights. I also re-adjusted so it gives the exact same profiling I asked for
+on the saxpy example, because it was only giving transfers and execution time. I want more overhead to compare against to see the total time being
+spent and what the blockers are. Which returns the following CUDA code.
+
+```C++
+// fib_benchmark.cu
+#include <stdio.h>
+#include <stdlib.h>
+#include <cuda_runtime.h>
+
+#define CSV_FILENAME "fib_timing_results.csv"
+
+__device__ unsigned long long fibonacci(int n) {
+    if (n <= 1) return n;
+    unsigned long long a = 0, b = 1, c;
+    for (int i = 2; i <= n; ++i) {
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    return b;
+}
+
+__global__ void fibonacci_kernel(int *input, unsigned long long *output, int n) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx < n) {
+        output[idx] = fibonacci(input[idx]);
+    }
+}
+
+void run_fibonacci(int n, FILE* fp) {
+    int *h_input = nullptr;
+    unsigned long long *h_output = nullptr;
+    int *d_input = nullptr;
+    unsigned long long *d_output = nullptr;
+
+    size_t input_size = n * sizeof(int);
+    size_t output_size = n * sizeof(unsigned long long);
+
+    h_input = (int *)malloc(input_size);
+    h_output = (unsigned long long *)malloc(output_size);
+
+    if (!h_input || !h_output) {
+        printf("Host memory allocation failed for N = %d\n", n);
+        return;
+    }
+
+    // Initialize input
+    for (int i = 0; i < n; ++i) {
+        h_input[i] = i % 50;  // Limit Fibonacci input to prevent overflow
+    }
+
+    cudaMalloc((void **)&d_input, input_size);
+    cudaMalloc((void **)&d_output, output_size);
+
+    if (!d_input || !d_output) {
+        printf("Device memory allocation failed for N = %d\n", n);
+        free(h_input);
+        free(h_output);
+        return;
+    }
+
+    // Timing events
+    cudaEvent_t start_total, stop_total;
+    cudaEvent_t start_h2d, stop_h2d;
+    cudaEvent_t start_kernel, stop_kernel;
+    cudaEvent_t start_d2h, stop_d2h;
+
+    cudaEventCreate(&start_total);
+    cudaEventCreate(&stop_total);
+    cudaEventCreate(&start_h2d);
+    cudaEventCreate(&stop_h2d);
+    cudaEventCreate(&start_kernel);
+    cudaEventCreate(&stop_kernel);
+    cudaEventCreate(&start_d2h);
+    cudaEventCreate(&stop_d2h);
+
+    // Start total timer
+    cudaEventRecord(start_total);
+
+    // Host to Device
+    cudaEventRecord(start_h2d);
+    cudaMemcpy(d_input, h_input, input_size, cudaMemcpyHostToDevice);
+    cudaEventRecord(stop_h2d);
+
+    // Launch kernel
+    int threads_per_block = 256;
+    int blocks_per_grid = (n + threads_per_block - 1) / threads_per_block;
+    cudaEventRecord(start_kernel);
+    fibonacci_kernel<<<blocks_per_grid, threads_per_block>>>(d_input, d_output, n);
+    cudaEventRecord(stop_kernel);
+
+    // Device to Host
+    cudaEventRecord(start_d2h);
+    cudaMemcpy(h_output, d_output, output_size, cudaMemcpyDeviceToHost);
+    cudaEventRecord(stop_d2h);
+
+    // Stop total timer
+    cudaEventRecord(stop_total);
+
+    // Wait for all events to complete
+    cudaEventSynchronize(stop_total);
+
+    // Measure elapsed times
+    float time_total = 0, time_h2d = 0, time_kernel = 0, time_d2h = 0;
+    cudaEventElapsedTime(&time_total, start_total, stop_total);
+    cudaEventElapsedTime(&time_h2d, start_h2d, stop_h2d);
+    cudaEventElapsedTime(&time_kernel, start_kernel, stop_kernel);
+    cudaEventElapsedTime(&time_d2h, start_d2h, stop_d2h);
+
+    // Log timing to console
+    printf("N = %d: Host2Device = %.6f ms, Kernel = %.6f ms, Device2Host = %.6f ms, Total = %.6f ms\n",
+        n, time_h2d, time_kernel, time_d2h, time_total);
+
+    // Write to CSV
+    if (fp != NULL) {
+        fprintf(fp, "%d,%.6f,%.6f,%.6f,%.6f\n", n, time_h2d, time_kernel, time_d2h, time_total);
+    }
+
+    // Cleanup
+    free(h_input);
+    free(h_output);
+    cudaFree(d_input);
+    cudaFree(d_output);
+
+    cudaEventDestroy(start_total);
+    cudaEventDestroy(stop_total);
+    cudaEventDestroy(start_h2d);
+    cudaEventDestroy(stop_h2d);
+    cudaEventDestroy(start_kernel);
+    cudaEventDestroy(stop_kernel);
+    cudaEventDestroy(start_d2h);
+    cudaEventDestroy(stop_d2h);
+}
+
+int main() {
+    printf("Starting Fibonacci CUDA Benchmark...\n");
+
+    // Open CSV file
+    FILE *fp = fopen(CSV_FILENAME, "w");
+    if (fp == NULL) {
+        printf("Failed to open %s for writing.\n", CSV_FILENAME);
+        return -1;
+    }
+
+    // Write CSV header
+    fprintf(fp, "N,HostToDevice (ms),Kernel (ms),DeviceToHost (ms),Total (ms)\n");
+
+    // Sweep N from 2^3 to 2^20
+    for (int exp = 3; exp <= 20; ++exp) {
+        int n = 1 << exp;
+        run_fibonacci(n, fp);
+    }
+
+    fclose(fp);
+
+    printf("Benchmark complete. Timing data saved to %s\n", CSV_FILENAME);
+    return 0;
+}
+```
+
+Wonderful! But our plotter needs to be updated to handle this. ChatGPT suggests this as a next step for our system so I prompt it to please update the
+python script and it gives the following code.
+
+```python
+# fib_plotter.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N']
+host_to_device = data['HostToDevice (ms)']
+kernel = data['Kernel (ms)']
+device_to_host = data['DeviceToHost (ms)']
+total = data['Total (ms)']
+
+# Settings
+bar_width = 0.25
+index = np.arange(len(N))  # indexes for grouped bars
+
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# Plot grouped bars
+ax.bar(index - bar_width, host_to_device, width=bar_width, label='Host to Device', alpha=0.8)
+ax.bar(index, kernel, width=bar_width, label='Kernel Execution', alpha=0.8)
+ax.bar(index + bar_width, device_to_host, width=bar_width, label='Device to Host', alpha=0.8)
+
+# Plot total time as dashed line
+ax.plot(index, total, 'k--o', label='Total Time', markersize=6)
+
+# Log scale for both axes
+ax.set_yscale('log')
+ax.set_xscale('log')
+
+# X-ticks as powers of 2 (N values)
+ax.set_xticks(index)
+ax.set_xticklabels([f"$2^{{{int(np.log2(n))}}}$" for n in N], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA Fibonacci Fine-Grained Timing (Log-Log Scale)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Adjust layout
+plt.tight_layout()
+
+# Save high-res image
+plt.savefig('fib_timing_grouped_plot.png', dpi=300)
+plt.show()
+```
+
+But it also gives me the following image:
+
+![Plotter Fib 1](https://github.com/user-attachments/assets/3baa6b4f-c8ea-4c78-be7b-78f7ca919e56)
+
+And that is definitely not correct or what I want. So I feed in another prompt with this image asking for it to be fixed.
+
+"something is wrong with our plotter code"
+
+ChatGPT appears to have failed a few things here like squishing the x-axis (to be fair I did ask for that), and has not distinguished between different
+values of the running program so there is no visualization between the differences. It also is just looking at one value. So it provides a fixed grapher
+for me.
+
+```python
+# fixed_fib_plotter.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N'].to_numpy()
+host_to_device = data['HostToDevice (ms)'].to_numpy()
+kernel = data['Kernel (ms)'].to_numpy()
+device_to_host = data['DeviceToHost (ms)'].to_numpy()
+total = data['Total (ms)'].to_numpy()
+
+# Settings
+bar_width_fraction = 0.2  # fraction of distance between points
+log_N = np.log2(N)
+dx = 2 ** (log_N - 0.15)  # left offset for first bar
+bar_widths = 2 ** (log_N - 0.7)  # dynamic bar width proportional to x-spacing
+
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# Plot each group: slight shift around real N values
+ax.bar(N * 0.8, host_to_device, width=bar_widths, label='Host to Device', alpha=0.8)
+ax.bar(N, kernel, width=bar_widths, label='Kernel Execution', alpha=0.8)
+ax.bar(N * 1.2, device_to_host, width=bar_widths, label='Device to Host', alpha=0.8)
+
+# Plot total time
+ax.plot(N, total, 'k--o', label='Total Time', markersize=6)
+
+# Set log-log scale
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+# X-ticks at exact N values
+ax.set_xticks(N)
+ax.get_xaxis().set_major_formatter(plt.ScalarFormatter())
+ax.set_xticklabels([f"$2^{{{int(np.log2(n))}}}$" for n in N], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA Fibonacci Fine-Grained Timing (Log-Log Scale)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Layout and save
+plt.tight_layout()
+plt.savefig('fib_timing_grouped_fixed.png', dpi=300)
+plt.show()
+```
+
+Which again gives me a failed graph that does not look that of the SAXPY that I did in the previous channel.
+
+![Fib Plotter 2](https://github.com/user-attachments/assets/dad9ff8f-1633-4758-a41f-36b62511712b)
+
+It seems we are doing an overlap and the x-axis is still squished for myself. I again post the picture with the following prompt:
+
+"Can we make this a stacked bar graph like we did with saxpy?"
+
+Which leads to the following adjusted Python script.
+
+```python
+# fib_plotter_stacked.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N'].to_numpy()
+host_to_device = data['HostToDevice (ms)'].to_numpy()
+kernel = data['Kernel (ms)'].to_numpy()
+device_to_host = data['DeviceToHost (ms)'].to_numpy()
+total = data['Total (ms)'].to_numpy()
+
+# Settings
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# Plot stacked bars
+ax.bar(N, host_to_device, label='Host to Device', alpha=0.8)
+ax.bar(N, kernel, bottom=host_to_device, label='Kernel Execution', alpha=0.8)
+ax.bar(N, device_to_host, bottom=host_to_device+kernel, label='Device to Host', alpha=0.8)
+
+# Plot total time as dashed line
+ax.plot(N, total, 'k--o', label='Total Time', markersize=6)
+
+# Log scale
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+# X-ticks at powers of 2
+ax.set_xticks(N)
+ax.get_xaxis().set_major_formatter(plt.ScalarFormatter())
+ax.set_xticklabels([f"$2^{{{int(np.log2(n))}}}$" for n in N], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA Fibonacci Fine-Grained Timing (Log-Log Scale, Stacked Bars)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Layout and save
+plt.tight_layout()
+plt.savefig('fib_timing_stacked_plot.png', dpi=300)
+plt.show()
+```
+
+Giving the following graph.
+
+![Fib Plotter 3](https://github.com/user-attachments/assets/e2348131-37a2-48c3-8df7-52d4b70be404)
+
+That is still not correct! Getting closer though (it takes me way too long to realize that the x-axis is the issue). I ask for further changes providing
+this screen grab showing the error and get the following python script and another failed example.
+
+```python
+# fib_plotter_stacked_fixed.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N'].to_numpy()
+host_to_device = data['HostToDevice (ms)'].to_numpy()
+kernel = data['Kernel (ms)'].to_numpy()
+device_to_host = data['DeviceToHost (ms)'].to_numpy()
+total = data['Total (ms)'].to_numpy()
+
+# Settings
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# Dynamic width for bars based on log spacing
+log_N = np.log2(N)
+widths = np.diff(np.concatenate(([log_N[0] - (log_N[1] - log_N[0])], log_N)))  # approximate
+bar_widths = 2 ** (widths * 0.8)  # slightly compressed for visual spacing
+
+# Plot stacked bars (now dynamically sized)
+ax.bar(N, host_to_device, width=bar_widths, align='center', label='Host to Device', alpha=0.9, edgecolor='black')
+ax.bar(N, kernel, width=bar_widths, bottom=host_to_device, align='center', label='Kernel Execution', alpha=0.9, edgecolor='black')
+ax.bar(N, device_to_host, width=bar_widths, bottom=host_to_device+kernel, align='center', label='Device to Host', alpha=0.9, edgecolor='black')
+
+# Plot total time
+ax.plot(N, total, 'k--o', label='Total Time', markersize=6)
+
+# Log scales
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+# X-ticks
+ax.set_xticks(N)
+ax.get_xaxis().set_major_formatter(plt.ScalarFormatter())
+ax.set_xticklabels([f"$2^{{{int(np.log2(n))}}}$" for n in N], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA Fibonacci Fine-Grained Timing (Log-Log, Stacked Bars)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Layout
+plt.tight_layout()
+plt.savefig('fib_timing_stacked_fixed.png', dpi=300)
+plt.show()
+```
+
+![Fib Plotter 4](https://github.com/user-attachments/assets/9c1de818-a715-4818-833e-9861dc3e2082)
+
+I finally recognize my issue with the x-axis and request that it adjusts this and gets rid of the x-axis to get more readable results as I finally
+recognize that my x-axis is log2 and not log10. This request leads to the following results. I also have to request that the graphs align up with the
+power of 2 that the results are reading as they are originally skewed.
+
+```python
+# fib_plotter_linearx_powerindex.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read CSV
+csv_file = 'fib_timing_results.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N'].to_numpy()
+host_to_device = data['HostToDevice (ms)'].to_numpy()
+kernel = data['Kernel (ms)'].to_numpy()
+device_to_host = data['DeviceToHost (ms)'].to_numpy()
+total = data['Total (ms)'].to_numpy()
+
+# X-axis based on log2(N) directly
+x_pos = np.log2(N).astype(int)  # exponents 3, 4, ..., 20
+
+# Settings
+fig, ax = plt.subplots(figsize=(14, 8))
+bar_width = 0.6  # wide bars now that X is nice and spaced
+
+# Plot stacked bars
+ax.bar(x_pos, host_to_device, width=bar_width, label='Host to Device', alpha=0.9, edgecolor='black')
+ax.bar(x_pos, kernel, width=bar_width, bottom=host_to_device, label='Kernel Execution', alpha=0.9, edgecolor='black')
+ax.bar(x_pos, device_to_host, width=bar_width, bottom=host_to_device+kernel, label='Device to Host', alpha=0.9, edgecolor='black')
+
+# Plot total time
+ax.plot(x_pos, total, 'k--o', label='Total Time', markersize=6)
+
+# Axes
+ax.set_yscale('log')
+ax.set_xticks(x_pos)
+ax.set_xticklabels([f"$2^{{{exp}}}$" for exp in x_pos], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA Fibonacci Fine-Grained Timing (Exponent-Aligned X, Log Y, Stacked Bars)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Layout
+plt.tight_layout()
+plt.savefig('fib_timing_powerindex_stacked.png', dpi=300)
+plt.show()
+```
+
+![Fib Final Plotter](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/code/week4/ch14/fib_cuda.png)
+
+Perfect! So we can now see our GPU Fib processing. Just like saxpy I see that the first running result leads to a longer startup, and that the
+total time grows with the size. It also looks reasonable as expected that the time spent in the GPU is transferring between different elements and not
+really doing calculations. So this looks as expected from what I saw in saxpy. Now, I need a CPU version.
+
+"I would now like to compare a simple sequential implementation with my CUDA implementation."
+
+Which produces the following code and prompt.
+
+```c++
+// fib_benchmark_cpu.cpp
+#include <stdio.h>
+#include <stdlib.h>
+#include <chrono>
+#include <vector>
+
+#define CSV_FILENAME "fib_timing_results_cpu.csv"
+
+unsigned long long fibonacci(int n) {
+    if (n <= 1) return n;
+    unsigned long long a = 0, b = 1, c;
+    for (int i = 2; i <= n; ++i) {
+        c = a + b;
+        a = b;
+        b = c;
+    }
+    return b;
+}
+
+void run_fibonacci_cpu(int n, FILE* fp) {
+    std::vector<int> input(n);
+    std::vector<unsigned long long> output(n);
+
+    // Initialize input
+    for (int i = 0; i < n; ++i) {
+        input[i] = i % 50;  // Keep numbers small to avoid huge Fibonacci results
+    }
+
+    // Start timing
+    auto start = std::chrono::high_resolution_clock::now();
+
+    // Sequential computation
+    for (int i = 0; i < n; ++i) {
+        output[i] = fibonacci(input[i]);
+    }
+
+    // Stop timing
+    auto stop = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<float, std::milli> duration_ms = stop - start;
+
+    // Print and write timing
+    printf("CPU N = %d: Time = %.6f ms\n", n, duration_ms.count());
+
+    if (fp != NULL) {
+        fprintf(fp, "%d,%.6f\n", n, duration_ms.count());
+    }
+}
+
+int main() {
+    printf("Starting CPU Fibonacci Benchmark...\n");
+
+    // Open CSV
+    FILE *fp = fopen(CSV_FILENAME, "w");
+    if (fp == NULL) {
+        printf("Failed to open %s for writing.\n", CSV_FILENAME);
+        return -1;
+    }
+
+    // Write header
+    fprintf(fp, "N,CPU Time (ms)\n");
+
+    // Sweep 2^3 to 2^20
+    for (int exp = 3; exp <= 20; ++exp) {
+        int n = 1 << exp;
+        run_fibonacci_cpu(n, fp);
+    }
+
+    fclose(fp);
+
+    printf("Benchmark complete. Timing data saved to %s\n", CSV_FILENAME);
+    return 0;
+}
+```
+
+![Plotter suggestion fib](https://github.com/user-attachments/assets/5a966c25-4ac7-49d9-8633-77f7cedc1227)
+
+And yes, I would like both of these results so I say that exactly "yes, please give me both of these bullet points" 
+
+Which gives me these final results:
+
+```python
+# merge_fib_results.py
+import pandas as pd
+
+# Load both CSVs
+cuda_df = pd.read_csv('fib_timing_results.csv')
+cpu_df = pd.read_csv('fib_timing_results_cpu.csv')
+
+# Merge them on 'N'
+merged_df = pd.merge(cuda_df, cpu_df, on='N')
+
+# Save merged CSV
+merged_df.to_csv('fib_timing_combined.csv', index=False)
+
+print("Merged CSV saved as fib_timing_combined.csv")
+```
+
+```python
+# fib_plotter_cpu_vs_cuda.py
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Read merged CSV
+csv_file = 'fib_timing_combined.csv'
+data = pd.read_csv(csv_file)
+
+# Extract data
+N = data['N'].to_numpy()
+host_to_device = data['HostToDevice (ms)'].to_numpy()
+kernel = data['Kernel (ms)'].to_numpy()
+device_to_host = data['DeviceToHost (ms)'].to_numpy()
+total_cuda = data['Total (ms)'].to_numpy()
+cpu_time = data['CPU Time (ms)'].to_numpy()
+
+# Map N to exponents (x-axis)
+x_pos = np.log2(N).astype(int)  # Exponents 3-20
+
+# Settings
+fig, ax = plt.subplots(figsize=(14, 8))
+bar_width = 0.6
+
+# Plot stacked bars for CUDA breakdown
+ax.bar(x_pos, host_to_device, width=bar_width, label='Host to Device', alpha=0.9, edgecolor='black')
+ax.bar(x_pos, kernel, width=bar_width, bottom=host_to_device, label='Kernel Execution', alpha=0.9, edgecolor='black')
+ax.bar(x_pos, device_to_host, width=bar_width, bottom=host_to_device+kernel, label='Device to Host', alpha=0.9, edgecolor='black')
+
+# Plot total CUDA time
+ax.plot(x_pos, total_cuda, 'k--o', label='CUDA Total Time', markersize=6)
+
+# Plot CPU time
+ax.plot(x_pos, cpu_time, 'r--^', label='CPU Sequential Time', markersize=6)
+
+# Log scale for y
+ax.set_yscale('log')
+
+# X-ticks and labels
+ax.set_xticks(x_pos)
+ax.set_xticklabels([f"$2^{{{exp}}}$" for exp in x_pos], rotation=45)
+
+# Labels and title
+ax.set_xlabel('Input Size (N)', fontsize=16)
+ax.set_ylabel('Time (ms)', fontsize=16)
+ax.set_title('CUDA vs CPU Fibonacci Timing (Log Y, Linear X)', fontsize=18)
+ax.legend(fontsize=12)
+ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+
+# Layout and save
+plt.tight_layout()
+plt.savefig('fib_cpu_vs_cuda_timing.png', dpi=300)
+plt.show()
+```
+
+![final graph](https://github.com/sweeksBigBlue/AI_Hardware/blob/feat/doc/code/week4/ch14/fib_gpvcpu.png)
+
+Which wow! My GPU implementation does outperform the CPU but not by much. Why is this? Well, if we look at how ChatGPT did the Fib sequence it is
+actually using a fairly naive parallel version of the algorithm and not the usual recursive function. This will obviously favor the CPU, I also do it
+for a megabyte of data in integer transfers, so it is also a very large memory lookup and overhead, where we just need to do the copy and pass for 
+the GPU. Even then, the CPU is not substantially slower, just a single order of magnitude. So if I had done the recursive methodology I expect the CPU
+to outperform the GPU significantly.
 
 # Week 5 Challenges
 
@@ -2147,7 +3123,7 @@ point.
 
 ![First Question](https://github.com/user-attachments/assets/d84c4e70-837d-4606-87c7-576aaa22ed27)
 
-Which gave me this:
+Which gave me these final code and rues
 
 ```c++
 #include <iostream>
